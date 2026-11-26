@@ -12,7 +12,8 @@ const MODELOS = [env("GEMINI_MODEL"), "gemini-3.8-flash", "gemini-flash-latest"]
 const SEIS_HORAS = 6 * 3600 * 1000;
 const POR_RODADA = 4;
 const SITE_URL = env("SITE_URL") || "https://klayton-wj.github.io/radar/";
-const MP_TOKEN = env("MP_ACCESS_TOKEN");
+const STRIPE_KEY = env("STRIPE_SECRET_KEY").trim();
+const STRIPE_WH = env("STRIPE_WEBHOOK_SECRET").trim();
 const SMTP_USER = env("SMTP_USER"), SMTP_PASS = env("SMTP_PASS");
 const UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
 
@@ -967,64 +968,95 @@ await db.from("perfis").update({ ultimo_relatorio: mes }).eq("id", pf.id);
 return n;
 }
 
-async function mp(path: string, metodo = "GET", corpo?: any) {
-const r = await fetch("https://api.mercadopago.com" + path, { method: metodo, headers: { Authorization: `Bearer ${MP_TOKEN}`, "Content-Type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined });
+function formStripe(o: any, pre = "", out: string[] = []) {
+for (const [k, v] of Object.entries(o)) {
+if (v === undefined || v === null) continue;
+const key = pre ? `${pre}[${k}]` : k;
+if (typeof v === "object") formStripe(v, key, out); else out.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(v)));
+}
+return out;
+}
+async function stripe(path: string, metodo = "GET", corpo?: any) {
+const r = await fetch("https://api.stripe.com/v1" + path, { method: metodo, headers: { Authorization: `Bearer ${STRIPE_KEY}`, "Content-Type": "application/x-www-form-urlencoded" }, body: corpo ? formStripe(corpo).join("&") : undefined });
 const j = await r.json().catch(() => ({}));
-if (!r.ok) throw new Error(j?.message || j?.error || ("Mercado Pago " + r.status));
+if (!r.ok) throw new Error(j?.error?.message || ("Stripe " + r.status));
 return j;
 }
+const agoraISO = () => new Date().toISOString();
+async function avisoStripeOk(raw: string, cab: string) {
+if (!STRIPE_WH || !cab) return false;
+const partes = cab.split(",");
+const t = (partes.find((x) => x.startsWith("t=")) || "").slice(2);
+const v1 = partes.filter((x) => x.startsWith("v1=")).map((x) => x.slice(3));
+if (!t || Math.abs(Date.now() / 1000 - Number(t)) > 600) return false;
+const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(STRIPE_WH), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(t + "." + raw)));
+const hex = Array.from(sig).map((b) => b.toString(16).padStart(2, "0")).join("");
+return v1.includes(hex);
+}
+async function clienteStripe(uid: string, email: string) {
+const { data: a } = await db.from("assinaturas").select("stripe_cliente").eq("user_id", uid).maybeSingle();
+if (a?.stripe_cliente) return a.stripe_cliente;
+const c = await stripe("/customers", "POST", { email, metadata: { uid } });
+await db.from("assinaturas").upsert({ user_id: uid, stripe_cliente: c.id, atualizado_em: agoraISO() }, { onConflict: "user_id" });
+return c.id;
+}
+async function novaAssinatura(uid: string, email: string, ref: string, valor: number, nome: string) {
+if (!STRIPE_KEY) return { erro: "O pagamento ainda não foi configurado no Radar." };
+const cli = await clienteStripe(uid, email);
+const s = await stripe("/checkout/sessions", "POST", {
+mode: "subscription", customer: cli, client_reference_id: uid, locale: "pt-BR",
+line_items: { 0: { quantity: 1, price_data: { currency: "brl", unit_amount: Math.round(Number(valor) * 100), recurring: { interval: "month" }, product_data: { name: nome } } } },
+subscription_data: { metadata: { ref } }, metadata: { ref },
+success_url: SITE_URL + "app.html?sid={CHECKOUT_SESSION_ID}#planos", cancel_url: SITE_URL + "app.html#planos",
+});
+return { link: s.url, id: s.id };
+}
 async function assinar(uid: string, email: string, planoId: string) {
-if (!MP_TOKEN) return { erro: "O pagamento ainda não foi configurado no Radar." };
 const { data: p } = await db.from("planos").select("*").eq("id", planoId).maybeSingle();
 if (!p || !(p.preco > 0)) return { erro: "Plano inválido." };
-const pre = await mp("/preapproval", "POST", {
-reason: `Radar · Plano ${p.nome}`, external_reference: `${uid}|${p.id}`, payer_email: email, back_url: SITE_URL + "app.html#planos",
-auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: Number(p.preco), currency_id: "BRL" }, status: "pending",
-});
-await db.from("assinaturas").upsert({ user_id: uid, plano: (await planoDe(uid)).id, status: "ativa", mp_preapproval_id: null, atualizado_em: new Date().toISOString() }, { onConflict: "user_id", ignoreDuplicates: true });
-return { link: pre.init_point, id: pre.id };
+return await novaAssinatura(uid, email, `${uid}|${p.id}`, p.preco, `Radar · Plano ${p.nome}`);
 }
 async function assinarExtra(uid: string, email: string, pacoteId: string) {
-if (!MP_TOKEN) return { erro: "O pagamento ainda não foi configurado no Radar." };
 const { data: k } = await db.from("pacotes").select("*").eq("id", pacoteId).eq("ativo", true).maybeSingle();
 if (!k) return { erro: "Pacote inválido." };
-await db.from("extras").delete().eq("user_id", uid).eq("status", "pendente").lt("criado_em", new Date(Date.now() - 86400e3).toISOString());
-const pre = await mp("/preapproval", "POST", {
-reason: `Radar · ${k.nome}`, external_reference: `${uid}|extra|${k.id}`, payer_email: email, back_url: SITE_URL + "app.html#planos",
-auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: Number(k.preco), currency_id: "BRL" }, status: "pending",
-});
-await db.from("extras").insert({ user_id: uid, pacote: k.id, quantidade: k.quantidade, status: "pendente", mp_preapproval_id: pre.id });
-return { link: pre.init_point, id: pre.id };
+return await novaAssinatura(uid, email, `${uid}|extra|${k.id}`, k.preco, `Radar · ${k.nome}`);
 }
-async function sincronizaExtra(pre: any, uid: string, pacoteId: string) {
-const { data: k } = await db.from("pacotes").select("quantidade").eq("id", pacoteId).maybeSingle();
-const st = pre.status;
-const linha: any = { user_id: uid, pacote: pacoteId, quantidade: k?.quantidade || 1, mp_preapproval_id: pre.id, atualizado_em: new Date().toISOString() };
-if (st === "authorized") {
-linha.status = "ativa";
-linha.valido_ate = pre.next_payment_date ? new Date(Date.parse(pre.next_payment_date) + 5 * 86400e3).toISOString() : null;
-} else if (st === "cancelled" || st === "paused") linha.status = "cancelada";
-else return { uid, status: st, extra: true };
-await db.from("extras").upsert(linha, { onConflict: "mp_preapproval_id" });
-return { uid, status: st, extra: true };
+async function cancelaStripe(id?: string | null, noFim = false) {
+if (!id || !/^sub_/.test(id) || !STRIPE_KEY) return;
+try { noFim ? await stripe("/subscriptions/" + id, "POST", { cancel_at_period_end: "true" }) : await stripe("/subscriptions/" + id, "DELETE"); } catch { /* já cancelada */ }
 }
-async function sincronizaAssinatura(preId: string) {
-const pre = await mp("/preapproval/" + preId);
-const partes = String(pre.external_reference || "").split("|");
-if (partes[1] === "extra" && partes[0] && partes[2]) return await sincronizaExtra(pre, partes[0], partes[2]);
-const [uid, planoId] = partes;
-if (!uid || !planoId) return { ignorado: true };
-const st = pre.status; // pending | authorized | paused | cancelled
-if (st === "authorized") {
-const prox = pre.next_payment_date ? new Date(Date.parse(pre.next_payment_date) + 5 * 86400e3).toISOString() : null;
-await db.from("assinaturas").upsert({ user_id: uid, plano: planoId, status: "ativa", mp_preapproval_id: preId, valido_ate: prox, atualizado_em: new Date().toISOString() }, { onConflict: "user_id" });
-} else if (st === "cancelled" || st === "paused") {
+async function sincronizaAssinatura(subId: string, uidEsperado?: string) {
+const sub = await stripe("/subscriptions/" + subId);
+const ref = String(sub.metadata?.ref || "").split("|");
+const uid = ref[0];
+if (!uid) return { ignorado: true };
+if (uidEsperado && uid !== uidEsperado) return { erro: "Assinatura de outra conta." };
+if (sub.status === "incomplete") return { uid, status: "pendente", extra: ref[1] === "extra" };
+const fim = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end;
+const ativo = ["active", "trialing", "past_due"].includes(sub.status);
+const val = fim ? new Date((Number(fim) + 3 * 86400) * 1000).toISOString() : null;
+if (ref[1] === "extra") {
+const { data: k } = await db.from("pacotes").select("quantidade").eq("id", ref[2]).maybeSingle();
+await db.from("extras").upsert({ user_id: uid, pacote: ref[2], quantidade: k?.quantidade || 1, mp_preapproval_id: subId, status: ativo ? "ativa" : "cancelada", valido_ate: ativo ? val : agoraISO(), atualizado_em: agoraISO() }, { onConflict: "mp_preapproval_id" });
+return { uid, status: ativo ? "ativa" : "cancelada", extra: true };
+}
 const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
-if (!a?.mp_preapproval_id || a.mp_preapproval_id === preId)
-await db.from("assinaturas").upsert({ user_id: uid, plano: "gratis", status: "ativa", mp_preapproval_id: null, valido_ate: null, atualizado_em: new Date().toISOString() }, { onConflict: "user_id" });
-}
+const atual = a?.mp_preapproval_id || null;
+if (!ativo) {
+if (atual === subId) await db.from("assinaturas").upsert({ user_id: uid, plano: "gratis", status: "ativa", mp_preapproval_id: null, valido_ate: null, cancela_fim: false, atualizado_em: agoraISO() }, { onConflict: "user_id" });
 delete cachePlano[uid];
-return { uid, status: st };
+return { uid, status: sub.status };
+}
+if (atual && atual !== subId && /^sub_/.test(atual)) {
+let velha: any = null;
+try { velha = await stripe("/subscriptions/" + atual); } catch { /* já não existe */ }
+if (velha && ["active", "trialing", "past_due"].includes(velha.status) && velha.created > sub.created) { await cancelaStripe(subId); return { uid, status: "substituida" }; }
+await cancelaStripe(atual);
+}
+await db.from("assinaturas").upsert({ user_id: uid, plano: ref[1], status: "ativa", mp_preapproval_id: subId, valido_ate: val, cancela_fim: !!sub.cancel_at_period_end, atualizado_em: agoraISO() }, { onConflict: "user_id" });
+delete cachePlano[uid];
+return { uid, status: "ativa" };
 }
 
 declare const EdgeRuntime: any;
@@ -1054,12 +1086,15 @@ Deno.serve(async (req: Request) => {
 if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 try {
 const url = new URL(req.url);
-const body = await req.json().catch(() => ({}));
+const raw = await req.text().catch(() => "");
+let body: any = {};
+try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
 
-if (url.searchParams.get("mp") === "1") {
-const id = body?.data?.id || url.searchParams.get("data.id") || url.searchParams.get("id");
-const tipo = body?.type || url.searchParams.get("type") || url.searchParams.get("topic") || "";
-if (id && /preapproval/.test(tipo) && MP_TOKEN) { try { await sincronizaAssinatura(String(id)); } catch (e) { console.error("mp", e); } }
+if (url.searchParams.get("stripe") === "1") {
+if (!(await avisoStripeOk(raw, req.headers.get("stripe-signature") || ""))) return resp({ erro: "Assinatura inválida." }, 400);
+const o = body?.data?.object || {};
+const sid = o.object === "subscription" ? o.id : (o.subscription || o.parent?.subscription_details?.subscription || "");
+if (sid && STRIPE_KEY) { try { await sincronizaAssinatura(String(typeof sid === "object" ? sid.id : sid)); } catch (e) { console.error("stripe", e); } }
 return resp({ ok: true });
 }
 
@@ -1139,8 +1174,7 @@ const uid = u.user.id;
 if (body.acao === "apagar_conta") {
 const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
 const { data: ex } = await db.from("extras").select("mp_preapproval_id").eq("user_id", uid).in("status", ["ativa", "pendente"]);
-const ids = [a?.mp_preapproval_id, ...(ex || []).map((x: any) => x.mp_preapproval_id)].filter(Boolean);
-if (MP_TOKEN) for (const id of ids) { try { await mp("/preapproval/" + id, "PUT", { status: "cancelled" }); } catch { /* segue */ } }
+for (const id of [a?.mp_preapproval_id, ...(ex || []).map((x: any) => x.mp_preapproval_id)]) await cancelaStripe(id);
 const { error } = await db.auth.admin.deleteUser(uid);
 return error ? resp({ erro: error.message }, 500) : resp({ ok: true });
 }
@@ -1149,26 +1183,35 @@ if (body.acao === "assinar_extra") return resp(await assinarExtra(uid, u.user.em
 if (body.acao === "cancelar_extra") {
 const { data: x } = await db.from("extras").select("*").eq("id", body.extra_id).eq("user_id", uid).maybeSingle();
 if (!x) return resp({ erro: "Pacote não encontrado." }, 404);
-if (x.mp_preapproval_id && MP_TOKEN) {
-try { await mp("/preapproval/" + x.mp_preapproval_id, "PUT", { status: "cancelled" }); } catch { /* já cancelado */ }
-}
+await cancelaStripe(x.mp_preapproval_id);
 await db.from("extras").update({ status: "cancelada", atualizado_em: new Date().toISOString() }).eq("id", x.id);
 return resp({ ok: true });
 }
 if (body.acao === "cancelar_assinatura") {
 const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
 if (!a?.mp_preapproval_id) return resp({ erro: "Não há assinatura paga ativa." });
-await mp("/preapproval/" + a.mp_preapproval_id, "PUT", { status: "cancelled" });
-await sincronizaAssinatura(a.mp_preapproval_id);
+await cancelaStripe(a.mp_preapproval_id, true);
+await db.from("assinaturas").update({ cancela_fim: true, atualizado_em: agoraISO() }).eq("user_id", uid);
 return resp({ ok: true });
+}
+if (body.acao === "portal") {
+const { data: a } = await db.from("assinaturas").select("stripe_cliente").eq("user_id", uid).maybeSingle();
+if (!a?.stripe_cliente || !STRIPE_KEY) return resp({ erro: "Você ainda não tem pagamentos no Radar." });
+const ps = await stripe("/billing_portal/sessions", "POST", { customer: a.stripe_cliente, return_url: SITE_URL + "app.html#planos", locale: "pt-BR" });
+return resp({ link: ps.url });
 }
 if (body.acao === "sincronizar_assinatura") {
 const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
-const id = body.preapproval_id || a?.mp_preapproval_id;
-if (!id || !MP_TOKEN) return resp({ ok: true });
-const pre = await mp("/preapproval/" + id);
-if (!String(pre.external_reference || "").startsWith(uid + "|")) return resp({ erro: "Assinatura de outra conta." }, 403);
-return resp(await sincronizaAssinatura(id));
+if (!STRIPE_KEY) return resp({ ok: true });
+let id = String(a?.mp_preapproval_id || "");
+if (body.sessao) {
+const cs = await stripe("/checkout/sessions/" + encodeURIComponent(String(body.sessao)));
+if (cs.client_reference_id !== uid) return resp({ erro: "Pagamento de outra conta." }, 403);
+id = String(cs.subscription || "");
+}
+if (!/^sub_/.test(id)) return resp({ status: "pendente" });
+const r: any = await sincronizaAssinatura(id, uid);
+return r.erro ? resp(r, 403) : resp(r);
 }
 
 const p = await planoDe(uid);
