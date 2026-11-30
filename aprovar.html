@@ -40,7 +40,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid #962fbf;outline-of
 <script>
 (function(){
 const $=s=>document.querySelector(s);
-const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),safeUrl=u=>{u=String(u==null?'':u).trim();const sc=(u.replace(/[\x00-\x20]/g,'').match(/^([a-z][a-z0-9+.-]*):/i)||[])[1];return !sc||/^(https?|mailto|tel)$/i.test(sc)?u:'#'},safeImg=u=>{u=String(u==null?'':u).trim();const sc=(u.replace(/[\x00-\x20]/g,'').match(/^([a-z][a-z0-9+.-]*):/i)||[])[1];return !sc||/^(https?|blob)$/i.test(sc)||/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+\/=]+$/i.test(u)?u:''},escU=u=>esc(safeUrl(u)),escI=u=>esc(safeImg(u));
 const token=new URLSearchParams(location.search).get('t');
 const CFG=window.RADAR_CONFIG||{};
 if(!token||!window.supabase||!CFG.supabaseUrl){$('#app').innerHTML='<p class="msg">Link inválido.</p>';return}
@@ -48,7 +48,7 @@ const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:
 let D=null;
 function render(){
   const it=D.itens||[],ap=it.filter(x=>x.status==='aprovado').length,aj=it.filter(x=>x.status==='ajuste').length;
-  $('#app').innerHTML='<header>'+(D.logo?'<img src="'+D.logo+'" alt="">':'<span class="logo" aria-hidden="true"></span>')+'<div><h1>'+esc(D.titulo)+'</h1><span class="sm">'+(D.marca?esc(D.marca)+' · ':'')+'para '+esc(D.loja||'')+'</span></div></header>'+
+  $('#app').innerHTML='<header>'+(D.logo?(safeImg(D.logo)?'<img src="'+escI(D.logo)+'" alt="">':'<span class="logo" aria-hidden="true"></span>'):'<span class="logo" aria-hidden="true"></span>')+'<div><h1>'+esc(D.titulo)+'</h1><span class="sm">'+(D.marca?esc(D.marca)+' · ':'')+'para '+esc(D.loja||'')+'</span></div></header>'+
   '<div class="res"><div><b>'+ap+'</b><span class="sm">aprovados</span></div><div><b>'+aj+'</b><span class="sm">com ajuste</span></div><div><b>'+(it.length-ap-aj)+'</b><span class="sm">pendentes</span></div></div>'+
   '<p class="sm" style="margin:0 0 12px">Aprove cada post ou peça um ajuste. Suas respostas chegam na hora para quem enviou.</p>'+
   it.map((x,i)=>'<section class="card" aria-label="'+esc(x.dia)+'"><div class="row"><b style="font-size:17px">'+esc(x.dia||'')+'</b>'+(x.horario?'<span class="sm">🕖 '+esc(x.horario)+'</span>':'')+(x.formato?'<span class="chip">'+esc(x.formato)+'</span>':'')+'<span class="st '+(x.status||'pendente')+'">'+({aprovado:'Aprovado',ajuste:'Ajuste pedido'}[x.status]||'Pendente')+'</span></div>'+

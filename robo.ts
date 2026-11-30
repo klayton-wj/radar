@@ -1,4 +1,4 @@
-import { montaCriacao } from "./criar.ts?v=23";
+import { montaCriacao } from "./criar.ts?v=25";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -10,7 +10,8 @@ const IG_USER_ID = env("IG_USER_ID");
 const GRAPH = "https://graph.facebook.com/" + (env("IG_GRAPH_VERSION") || "v26.0");
 const MODELOS = [env("GEMINI_MODEL"), "gemini-3.8-flash", "gemini-flash-latest"].filter(Boolean);
 const SEIS_HORAS = 6 * 3600 * 1000;
-const POR_RODADA = 4;
+const POR_RODADA = 8;
+const JUNTAS = 4;
 const SITE_URL = env("SITE_URL") || "https://klayton-wj.github.io/radar/";
 const STRIPE_KEY = env("STRIPE_SECRET_KEY").trim();
 const STRIPE_WH = env("STRIPE_WEBHOOK_SECRET").trim();
@@ -47,7 +48,7 @@ const limpa = (s: string) => entidades(String(s || "").replace(/<[^>]+>/g, " "))
 const corta = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "") + "…");
 const num = (s: string) => Number(String(s).replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
 const urlDe = (s: string) => (/^https?:\/\//i.test(s) ? s : "https://" + s.replace(/^\/+/, ""));
-const abs = (u: string, base: string) => { try { return new URL(entidades(u.trim()), base).href; } catch { return ""; } };
+const abs = (u: string, base: string) => { try { const x = new URL(entidades(u.trim()), base); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
 
 async function hash(s: string) {
 const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -814,12 +815,20 @@ cachePlano[uid] = { em: Date.now(), p };
 return p;
 }
 const tem = (p: any, r: string) => (p?.recursos || []).includes(r);
+// balde: conta pedidos por minuto ou por dia, de uma vez só no banco (sem brecha de pedidos simultâneos)
+async function balde(uid: string, chave: string, lim: number) {
+const { data, error } = await db.rpc("gasta_balde", { uid, chave_ref: chave, lim });
+return error ? true : !!data;
+}
+const minutoAtual = () => new Date().toISOString().slice(0, 16);
 const mesAtual = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
 async function usoIA(uid: string) {
 const { data } = await db.from("uso_ia").select("total").eq("user_id", uid).eq("mes", mesAtual()).maybeSingle();
 return data?.total || 0;
 }
 async function gastaIA(uid: string, p: any) {
+const { data: t, error } = await db.rpc("gasta_ia", { uid, mes_ref: mesAtual(), lim: p.ia_mes });
+if (!error) return t == null ? { erro: `Você usou os ${p.ia_mes} usos de IA do plano ${p.nome} neste mês. Faça upgrade em Planos para continuar.`, limite: true } : null;
 const usado = await usoIA(uid);
 if (usado >= p.ia_mes) return { erro: `Você usou os ${p.ia_mes} usos de IA do plano ${p.nome} neste mês. Faça upgrade em Planos para continuar.`, limite: true };
 await db.from("uso_ia").upsert({ user_id: uid, mes: mesAtual(), total: usado + 1 }, { onConflict: "user_id,mes" });
@@ -920,6 +929,8 @@ let n = 0;
 for (const [uid, lista] of Object.entries(porUser)) {
 const p = await planoDe(uid);
 const { data: pf } = await db.from("perfis").select("email,nome,whatsapp,whatsapp_alertas").eq("id", uid).maybeSingle();
+const { data: au } = await db.auth.admin.getUserById(uid).catch(() => ({ data: null } as any));
+const emailLogin = au?.user?.email || "";
 if (tem(p, "whatsapp") && pf?.whatsapp_alertas && pf?.whatsapp) {
 const txt = `${lista.length} novidade(s) nas concorrentes: ` + lista.slice(0, 4).map((a) => a.titulo).join(" | ");
 await CR.enviaWhatsApp(pf.whatsapp, txt);
@@ -927,7 +938,7 @@ await CR.enviaWhatsApp(pf.whatsapp, txt);
 if (tem(p, "alertas")) {
 const corpo = `<p>Olá, ${esc((pf?.nome || "").split(" ")[0])}! O Radar encontrou novidades nas suas concorrentes:</p>` + lista.slice(0, 12).map((a) =>
 `<div style="border:1px solid #eeeef3;border-radius:12px;padding:12px 14px;margin:10px 0"><b style="color:#15151f">${esc(a.titulo)}</b>${a.texto ? `<div style="margin-top:4px">${esc(a.texto)}</div>` : ""}${a.link ? `<div style="margin-top:6px"><a href="${esc(a.link)}" style="color:#962fbf;font-weight:700">Ver ↗</a></div>` : ""}</div>`).join("");
-if (await enviaEmail(pf?.email, `Radar: ${lista.length} novidade(s) nas concorrentes`, moldura("Novidades nas concorrentes", corpo))) n++;
+if (await enviaEmail(emailLogin, `Radar: ${lista.length} novidade(s) nas concorrentes`, moldura("Novidades nas concorrentes", corpo))) n++;
 }
 await db.from("alertas").update({ enviado: true }).in("id", lista.map((a) => a.id));
 }
@@ -1012,9 +1023,24 @@ success_url: SITE_URL + "app.html?sid={CHECKOUT_SESSION_ID}#planos", cancel_url:
 });
 return { link: s.url, id: s.id };
 }
+async function trocaPlano(uid: string, subId: string, p: any) {
+const sub = await stripe("/subscriptions/" + subId);
+if (!["active", "trialing", "past_due"].includes(sub.status)) return null;
+const item = sub.items?.data?.[0]?.id;
+if (!item) return null;
+const preco = await stripe("/prices", "POST", { currency: "brl", unit_amount: Math.round(Number(p.preco) * 100), recurring: { interval: "month" }, product_data: { name: `Radar · Plano ${p.nome}` } });
+await stripe("/subscriptions/" + subId, "POST", { items: { 0: { id: item, price: preco.id } }, proration_behavior: "always_invoice", cancel_at_period_end: "false", metadata: { ref: `${uid}|${p.id}` } });
+const r: any = await sincronizaAssinatura(subId, uid);
+return { ...r, trocado: true };
+}
 async function assinar(uid: string, email: string, planoId: string) {
 const { data: p } = await db.from("planos").select("*").eq("id", planoId).maybeSingle();
 if (!p || !(p.preco > 0)) return { erro: "Plano inválido." };
+const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
+if (STRIPE_KEY && /^sub_/.test(a?.mp_preapproval_id || "")) {
+try { const t = await trocaPlano(uid, a!.mp_preapproval_id, p); if (t) return t; }
+catch (e) { console.error("troca", e); return { erro: "Não foi possível trocar de plano agora. Tente de novo em instantes." }; }
+}
 return await novaAssinatura(uid, email, `${uid}|${p.id}`, p.preco, `Radar · Plano ${p.nome}`);
 }
 async function assinarExtra(uid: string, email: string, pacoteId: string) {
@@ -1038,7 +1064,7 @@ const ativo = ["active", "trialing", "past_due"].includes(sub.status);
 const val = fim ? new Date((Number(fim) + 3 * 86400) * 1000).toISOString() : null;
 if (ref[1] === "extra") {
 const { data: k } = await db.from("pacotes").select("quantidade").eq("id", ref[2]).maybeSingle();
-await db.from("extras").upsert({ user_id: uid, pacote: ref[2], quantidade: k?.quantidade || 1, mp_preapproval_id: subId, status: ativo ? "ativa" : "cancelada", valido_ate: ativo ? val : agoraISO(), atualizado_em: agoraISO() }, { onConflict: "mp_preapproval_id" });
+await db.from("extras").upsert({ user_id: uid, pacote: ref[2], quantidade: k?.quantidade || 1, mp_preapproval_id: subId, status: ativo ? "ativa" : "cancelada", valido_ate: ativo ? val : agoraISO(), cancela_fim: !!sub.cancel_at_period_end, atualizado_em: agoraISO() }, { onConflict: "mp_preapproval_id" });
 return { uid, status: ativo ? "ativa" : "cancelada", extra: true };
 }
 const { data: a } = await db.from("assinaturas").select("mp_preapproval_id").eq("user_id", uid).maybeSingle();
@@ -1098,6 +1124,8 @@ if (sid && STRIPE_KEY) { try { await sincronizaAssinatura(String(typeof sid === 
 return resp({ ok: true });
 }
 
+const diagOk = !!CRON_SECRET && (url.searchParams.get("segredo") === CRON_SECRET || req.headers.get("x-cron-secret") === CRON_SECRET);
+if (url.searchParams.get("diag") && !diagOk) return resp({ erro: "Diagnóstico protegido. Use ?diag=1&segredo=SEU_CRON_SECRET." }, 403);
 if (url.searchParams.get("diag") === "img") {
 if (Date.now() - ultimoDiag < 60e3) return resp({ erro: "Espere 1 minuto entre diagnósticos." }, 429);
 ultimoDiag = Date.now();
@@ -1141,7 +1169,7 @@ if (CRON_SECRET && req.headers.get("x-cron-secret") === CRON_SECRET) {
 await db.rpc("vencer_assinaturas").then(() => {}, () => {});
 const limite = new Date(Date.now() - SEIS_HORAS + 5 * 60 * 1000).toISOString();
 const { data: candidatos, error } = await db.from("concorrentes").select("*").eq("pausada", false)
-.lte("ultima_verificacao", limite).order("ultima_verificacao", { ascending: true }).limit(40);
+.lte("ultima_verificacao", limite).order("ultima_verificacao", { ascending: true }).limit(60);
 if (error) return resp({ erro: error.message }, 500);
 const lista: any[] = [];
 for (const c of candidatos || []) {
@@ -1149,11 +1177,14 @@ const p = await planoDe(c.user_id);
 if (Date.now() - Date.parse(c.ultima_verificacao) >= (p.intervalo_horas || 6) * 3600e3 - 5 * 60e3) lista.push(c);
 if (lista.length >= POR_RODADA) break;
 }
-const feitos = [];
-for (const c of lista) {
+const feitos: any[] = [];
+const t0 = Date.now();
+for (let i = 0; i < lista.length; i += JUNTAS) {
+if (Date.now() - t0 > 90e3) break;
+await Promise.all(lista.slice(i, i + JUNTAS).map(async (c) => {
 try { const r = await verificar(c); feitos.push({ nome: r.nome, site_ok: r.site_ok, ig_ok: r.ig_ok, ia_ok: r.ia_ok }); }
 catch (e) { feitos.push({ nome: c.nome, erro: String(e) }); }
-await new Promise((ok) => setTimeout(ok, 1500));
+}));
 }
 const { data: ts } = await db.from("termos").select("*").lte("ultima_leitura", limite).order("ultima_leitura", { ascending: true }).limit(5);
 let termos = 0;
@@ -1161,6 +1192,7 @@ for (const t of ts || []) { try { await atualizarTermo(t); termos++; } catch { /
 const emails = await emailsDeAlerta().catch(() => 0);
 const relatorios = await relatoriosMensais().catch(() => 0);
 await db.from("tarefas").delete().lt("criado_em", new Date(Date.now() - 86400e3).toISOString()).then(() => {}, () => {});
+await db.from("uso_baldes").delete().lt("criado_em", new Date(Date.now() - 2 * 86400e3).toISOString()).then(() => {}, () => {});
 const medidos = await CR.medirConteudos().catch((e) => { console.error("medir", e); return 0; });
 const google = await CR.googleDoDia().catch((e) => { console.error("google", e); return 0; });
 return resp({ verificados: feitos.length, feitos, termos, emails, relatorios, medidos, google });
@@ -1183,8 +1215,13 @@ if (body.acao === "assinar_extra") return resp(await assinarExtra(uid, u.user.em
 if (body.acao === "cancelar_extra") {
 const { data: x } = await db.from("extras").select("*").eq("id", body.extra_id).eq("user_id", uid).maybeSingle();
 if (!x) return resp({ erro: "Pacote não encontrado." }, 404);
+if (/^sub_/.test(x.mp_preapproval_id || "") && x.status === "ativa") {
+await cancelaStripe(x.mp_preapproval_id, true);
+await db.from("extras").update({ cancela_fim: true, atualizado_em: new Date().toISOString() }).eq("id", x.id);
+} else {
 await cancelaStripe(x.mp_preapproval_id);
 await db.from("extras").update({ status: "cancelada", atualizado_em: new Date().toISOString() }).eq("id", x.id);
+}
 return resp({ ok: true });
 }
 if (body.acao === "cancelar_assinatura") {
@@ -1219,6 +1256,13 @@ const emp = await empresaDo(uid, body.empresa_id);
 if (!emp && body.acao) return resp({ erro: "Loja não encontrada." }, 404);
 const rec = PRECISA[body.acao];
 if (rec && !tem(p, rec)) return resp({ erro: `${NOME_REC[rec] || "Este recurso"} não está no plano ${p.nome}. Veja os planos para liberar.`, bloqueado: rec }, 403);
+if (!(await balde(uid, "min:" + minutoAtual(), 8))) return resp({ erro: "Muitos pedidos em sequência. Espere 1 minuto e tente de novo.", limite: true }, 429);
+const DIA: Record<string, number> = { briefing: 30, produtos: 10, indice: 10, termo: 20, imagem: 60 };
+if (DIA[body.acao] && !(await balde(uid, "dia:" + hoje() + ":" + body.acao, DIA[body.acao]))) return resp({ erro: "Você chegou ao limite de hoje para esta ação. Amanhã libera de novo.", limite: true }, 429);
+if (body.acao === "google") {
+const { data: g } = await db.from("analises").select("dados,criado_em").eq("empresa_id", emp.id).eq("tipo", "google").eq("chave", "atual").maybeSingle();
+if (g && Date.now() - Date.parse(g.criado_em) < 20 * 3600e3) return resp({ ...(g.dados || {}), aviso: "As avaliações já foram atualizadas hoje. O Radar atualiza de novo amanhã." });
+}
 if (["perfil", "calendario", "campanha", "reescrever", "gerar", "ajustar", "voz", "responder", "google", "marca", "carrossel", "pagina", "turbinar"].includes(body.acao)) {
 const lim = await gastaIA(uid, p);
 if (lim) return resp(lim, 429);
@@ -1255,10 +1299,12 @@ if (c.pausada) return resp({ erro: "Esta concorrente está pausada porque passou
 const { data: ultV } = await db.from("verificacoes").select("dados").eq("concorrente_id", c.id).order("feita_em", { ascending: false }).limit(1).maybeSingle();
 const podeRepetir = !ultV || !ultV.dados?.ia || ultV.dados.ia.erro || (ultV.dados.versao || 0) < 6;
 const espera = p.id === "gratis" ? 60 : 10; // minutos entre verificações manuais
+if (podeRepetir && ultV && !(await balde(uid, "dia:" + hoje() + ":repetir", 20))) return resp({ erro: "Você chegou ao limite de verificações de hoje. Amanhã libera de novo.", limite: true }, 429);
 if (!podeRepetir && Date.now() - Date.parse(c.ultima_verificacao) < espera * 60 * 1000)
 return resp({ erro: p.id === "gratis" ? "No plano Grátis dá para verificar de novo 1 vez por hora. Nos planos pagos, a cada 10 minutos." : "Essa concorrente foi verificada há poucos minutos. Tente de novo daqui a pouco." }, 429);
 return await bg(() => verificar(c, true));
 } catch (e) {
-return resp({ erro: e instanceof Error ? e.message : String(e) }, 500);
+console.error("erro", e);
+return resp({ erro: "Algo deu errado aqui. Tente de novo em instantes." }, 500);
 }
 });
