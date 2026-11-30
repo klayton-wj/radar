@@ -4,6 +4,20 @@
 .secao{font-size:15px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--mut,#6b6b7b);margin:22px 0 10px}
 input[type=checkbox],input[type=radio]{width:20px;height:20px;flex:none;accent-color:var(--pink);cursor:pointer}
 .chip[href]{min-height:36px}
+.f.comolho input{padding-right:52px}
+.f.comolho .st{right:52px}
+.olho{position:absolute;right:6px;top:29px;width:42px;height:42px;display:grid;place-items:center;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:10px}
+.olho:hover,.olho.on{color:var(--pink)}
+.olho:focus-visible{outline:2px solid #962fbf}
+.nota{display:flex;gap:8px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:10px 12px;color:var(--ink)}
+.nota svg{flex:none;color:#16a34a;margin-top:1px}
+.avisoAuth{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:700}
+.resumo{display:grid;gap:3px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.resumo:last-child{border-bottom:0;padding-bottom:0}
+.resumoT{display:flex;justify-content:space-between;align-items:center}
+.resumoT .lnk{padding:4px 2px;font-size:13px}
+.chk a{color:var(--purple);font-weight:800}
+.f input[readonly]{background:var(--soft);color:var(--muted)}
 </style></head><body>
 <title>Radar · Painel</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -72,7 +86,7 @@ button{cursor:pointer}
 .logo i::before{content:"";position:absolute;inset:7px;border:2.5px solid #fff;border-radius:50%}
 .logo i::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:2.5px;background:#fff;transform-origin:0 50%;animation:spin 3s linear infinite;border-radius:2px}
 @keyframes spin{to{transform:rotate(360deg)}}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .steps div{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:800;color:var(--muted)}
 .steps i{height:5px;border-radius:5px;background:var(--line);overflow:hidden;position:relative}
 .steps i::after{content:"";position:absolute;inset:0;background:var(--ig2);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s}
@@ -226,10 +240,10 @@ img,svg{max-width:100%}
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=25"></script>
-<script src="app2.js?v=25"></script>
-<script src="app3.js?v=25"></script>
-<script src="app4.js?v=25"></script>
+<script src="app.js?v=26"></script>
+<script src="app2.js?v=26"></script>
+<script src="app3.js?v=26"></script>
+<script src="app4.js?v=26"></script>
 <script>setTimeout(function(){if(!window.RADAR_OK){var r=document.getElementById('root')||document.body;r.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center;font-family:system-ui"><div><h2>Os arquivos do Radar (app.js, app2.js, app3.js, app4.js) não carregaram completos</h2><p style="color:#666">Envie de novo app.js, app2.js, app3.js e app4.js para o GitHub e confira os tamanhos.</p><button onclick="location.reload()" style="margin-top:12px;padding:12px 18px;border:0;border-radius:12px;background:#d62976;color:#fff;font-weight:800">Recarregar</button></div></div>'}},4000)</script>
 
 </body></html>
