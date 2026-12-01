@@ -164,18 +164,33 @@ return n;
 }
 
 const GOOGLE_KEY = env("GOOGLE_PLACES_KEY");
-async function lerGoogle(consulta: string) {
+// confere se o lugar do Google é mesmo a loja (antes pegava o 1º resultado, mesmo que fosse outra loja)
+const STOP_NOME = new Set("loja lojas store shop oficial ltda me eireli epp comercio comercial de da do das dos e the moda feminina masculina infantil roupas acessorios boutique atelie studio estudio".split(" "));
+const semAcento = (t: string) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const tokNome = (t: string) => semAcento(t).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !STOP_NOME.has(w));
+function mesmoLugar(nome: string, achado: string, cidade: string, endereco: string) {
+const a = tokNome(nome), b = tokNome(achado);
+if (!a.length || !b.length) return false;
+const juntoA = a.join(""), juntoB = b.join("");
+const parecido = juntoA === juntoB || (juntoA.length >= 6 && (juntoB.includes(juntoA) || juntoA.includes(juntoB)));
+const cobreA = a.filter((w) => b.includes(w)).length / a.length, cobreB = b.filter((w) => a.includes(w)).length / b.length;
+if (!parecido && (cobreA < 0.6 || cobreB < 0.6)) return false;
+const c = semAcento(cidade).split(",")[0].replace(/[^a-z ]/g, "").trim();
+return !c || semAcento(endereco).includes(c);
+}
+async function lerGoogle(consulta: string, nome = "", cidade = "") {
 if (!GOOGLE_KEY) return { ok: false, erro: "google_nao_configurado" };
+if (!String(cidade || "").trim()) return { ok: false, erro: "sem_cidade" };
 try {
 const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
 method: "POST",
 headers: { "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
 "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.reviews" },
-body: JSON.stringify({ textQuery: consulta, languageCode: "pt-BR", regionCode: "BR", pageSize: 1 }),
+body: JSON.stringify({ textQuery: consulta, languageCode: "pt-BR", regionCode: "BR", pageSize: 5 }),
 });
 const j = await r.json();
 if (!r.ok) return { ok: false, erro: j?.error?.message || String(r.status) };
-const p = j.places?.[0];
+const p = (j.places || []).find((x: any) => mesmoLugar(nome || consulta, x.displayName?.text || "", cidade, x.formattedAddress || ""));
 if (!p) return { ok: false, erro: "nao_encontrado" };
 return {
 ok: true, id: p.id, nome: p.displayName?.text || "", endereco: p.formattedAddress || "", nota: p.rating ?? null, avaliacoes: p.userRatingCount ?? 0, link: p.googleMapsUri || "",
@@ -201,10 +216,11 @@ return (j.places || []).map((p: any) => ({ nome: p.displayName?.text || "", ende
 async function atualizarGoogle(emp: any) {
 const { data: cs } = await db.from("concorrentes").select("id,nome,cidade,instagram").eq("empresa_id", emp.id).eq("pausada", false).limit(15);
 const cidade = emp.cidade || "";
-const eu = await lerGoogle(`${emp.nome_fantasia} ${cidade}`.trim());
-if (!eu.ok && (eu as any).erro === "google_nao_configurado") return { erro: "As avaliações do Google ainda não foram ativadas no Radar." };
+const soOnline = String(emp.modalidade || "") === "online";
+const eu: any = soOnline ? { ok: false, erro: "loja_online" } : await lerGoogle(`${emp.nome_fantasia} ${cidade}`.trim(), emp.nome_fantasia, cidade);
+if (!GOOGLE_KEY) return { erro: "As avaliações do Google ainda não foram ativadas no Radar." };
 const conc: any[] = [];
-for (const c of cs || []) conc.push({ id: c.id, nome: c.nome, ...(await lerGoogle(`${c.nome} ${c.cidade || cidade}`.trim())) });
+for (const c of cs || []) conc.push({ id: c.id, nome: c.nome, ...(await lerGoogle(`${c.nome} ${c.cidade || cidade}`.trim(), c.nome, c.cidade || cidade)) });
 let resumo: any = null;
 const ruins = conc.flatMap((c) => (c.reviews || []).filter((v: any) => v.nota <= 3).map((v: any) => ({ concorrente: c.nome, nota: v.nota, texto: v.texto })));
 if (ruins.length) {
