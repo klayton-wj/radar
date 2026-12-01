@@ -53,7 +53,10 @@ const CONC=[
   ia:{resumo:'A Lume Boutique está há mais de uma semana sem postar, mas o público dela reage muito bem quando ela posta.',fazendo:['Posta pouco, cerca de 1 vez por semana.','Engajamento alto: o público dela é fiel.'],mudancas:[],
    rebater:[{titulo:'Ocupe o espaço dela',texto:'Ela está sem postar. Publique esta semana um post sobre looks de festa de fim de ano.'}],metas:[],ideia_post:null}}];
 
-function dadosDe(c){return {versao:7,instagram:c.igd,site:c.site,minha_loja:MINHA,ia:c.ia,mudancas:[],anuncios:{biblioteca:'#'}}}
+const ML1={ok:true,vendedor:{id:1,apelido:'BELLATRAMA.EXEMPLO'},total:86,em_promocao:14,frete_gratis:52,faixa_precos:{min:49.9,mediana:129.9,max:349.9},
+ produtos:[['Vestido midi de linho',169.9,229.9,1,1],['Blusa de algodão com botões',79.9,null,2,1],['Saia evasê',109.9,139.9,3,0],['Bolsa de palha média',139.9,null,4,1],['Vestido longo estampado',219.9,null,5,1],['Camisa de linho',129.9,169.9,6,0]].map((x,i)=>({id:'MLB'+i,nome:x[0],preco:x[1],de:x[2],desconto:x[2]?Math.round((1-x[1]/x[2])*100):0,foto:'demo/pr'+x[3]+'.jpg',link:'#',frete_gratis:!!x[4]}))};
+const PR1={quedas:[{nome:'Vestido midi de linho',de:189.9,para:169.9,pct:-11,link:'#',foto:'demo/pr1.jpg',origem:'mercadolivre'},{nome:'Saia evasê',de:129.9,para:119.9,pct:-8,link:'#',foto:'demo/pr3.jpg',origem:'site'}],altas:[{nome:'Bolsa de palha média',de:129.9,para:139.9,pct:8,link:'#',foto:'demo/pr4.jpg',origem:'mercadolivre'}]};
+function dadosDe(c){return {versao:7,instagram:c.igd,site:c.site,minha_loja:MINHA,ia:c.ia,mudancas:[],anuncios:{biblioteca:'#'},mercadolivre:c.id==='demo-c1'?ML1:null,precos:c.id==='demo-c1'?PR1:{quedas:[],altas:[]}}}
 /* histórico de 30 dias para os gráficos */
 const VERIF=[];CONC.forEach((c,k)=>{const g=c.igd;for(let d=29;d>=0;d--){const t=AGORA-d*D-(k+1)*H,seg=Math.round(g.seguidores-d*(k===0?14:k===1?5:2)+((d*7)%5)),eng=Math.round((g.engajamento-0.4+0.4*(30-d)/30+((d*3)%4)/20)*10)/10,meus=Math.round(MINHA.seguidores-d*4+((d*5)%3));
  VERIF.push({id:'v'+k+'-'+d,concorrente_id:c.id,user_id:UID,feita_em:iso(t),dados:d===0?dadosDe(c):{instagram:{seguidores:seg,engajamento:eng}},seg,eng,ps:g.posts_semana,meus})}});
@@ -64,7 +67,7 @@ const PLANOS=[{id:'gratis',nome:'Grátis',preco:0,ordem:0,ativo:true,max_lojas:1
  {id:'agencia',nome:'Agência',preco:249,ordem:3,ativo:true,max_lojas:10,max_concorrentes:3,max_termos:0,intervalo_horas:6,ia_mes:500,img_dia:25,recursos:['graficos','gerador','perfil','alertas','calendario','avaliacoes','resumo_diario','whatsapp','campanhas','inspiracoes','indice','relatorio','pdf','relatorio_mensal','aprovacao','marca_branca']}];
 
 const janela=25*D;
-const AL=[['promocao','Bella Trama Moda lançou promoção','Semana do linho: 20% em toda a coleção',0],['viral','Bella Trama Moda viralizou: Reels com 3,1x a média','Provador ao vivo: 3 looks com a mesma saia.',0],['seguidores','Bella Trama Moda ganhou 46 seguidores desde a última leitura','Vale olhar o que ela postou ou anunciou.',0],
+const AL=[['preco','Bella Trama Moda baixou o preço no Mercado Livre: Vestido midi de linho','De R$ 189,90 para R$ 169,90 (-11%)',0],['promocao','Bella Trama Moda lançou promoção','Semana do linho: 20% em toda a coleção',0],['viral','Bella Trama Moda viralizou: Reels com 3,1x a média','Provador ao vivo: 3 looks com a mesma saia.',0],['seguidores','Bella Trama Moda ganhou 46 seguidores desde a última leitura','Vale olhar o que ela postou ou anunciou.',0],
  ['promocao','Casa Íris Store lançou promoção','Frete grátis acima de R$ 199',1],['turbinar','Seu Reels está com 2,4x a sua média','Coleção de linho chegou!',2],['viral','Casa Íris Store viralizou: Carrossel com 2,2x a média','As 5 peças mais vendidas da semana.',1],
  ['seguidores','Lume Boutique ganhou 18 seguidores desde a última leitura','Vale olhar o que ela postou.',2],['promocao','Bella Trama Moda lançou promoção','Frete grátis acima de R$ 249',0],['viral','Lume Boutique viralizou: Imagem com 2,6x a média','Looks de festa para o fim de ano.',2],
  ['seguidores','Casa Íris Store ganhou 27 seguidores desde a última leitura','Vale olhar o que ela postou.',1],['promocao','Casa Íris Store lançou promoção','Saia midi plissada com 18% de desconto',1],['viral','Bella Trama Moda viralizou: Carrossel com 2,1x a média','Como usar o mesmo blazer de 4 jeitos.',0]];
@@ -80,7 +83,7 @@ const CAL={gerado_em:iso(AGORA-20*H),observacao:'Semana com foco em linho e na B
   ['Quarta','18:30','Post','Cliente feliz','Foto de cliente com depoimento.','Obrigada, Júlia! Ver vocês felizes é o melhor da semana.','Prova social funciona no meio da semana.'],['Quinta','20:00','Stories','Enquete da semana','Qual vestido entra na vitrine?','—','Stories com enquete aumentam as respostas.'],
   ['Sexta','19:00','Reels','Lançamento: coleção de linho','Peças novas em movimento.','Chegou a coleção de linho! Peças leves para os dias quentes. Corre que é pouca quantidade.','Sexta à noite é um dos horários mais fortes do seu ramo.'],['Sábado','10:00','Carrossel','As 5 mais vendidas','Ranking da semana.','As 5 mais vendidas da semana. Tem a sua aí?','Sábado de manhã tem bom alcance para listas.'],['Domingo','17:00','Post','Prévia da Black Friday','Teaser das ofertas.','Black Friday começa sexta. Ative o lembrete!','Antecipa a data antes das concorrentes.']].map(x=>({dia:x[0],horario:x[1],formato:x[2],tema:x[3],ideia:x[4],legenda:x[5]==='—'?'':x[5],porque:x[6]})),
  nicho:DIAS.slice(1).concat(DIAS[0]).map((d,i)=>({dia:d,posts:[6,7,5,6,9,7,4][i],media:[310,290,330,300,460,390,260][i]}))};
-const IDX={nicho:'Moda feminina',perfis:23,engajamento:2.8,posts_semana:2.2,seguidores:3600,formatos:{Reels:120,Carrossel:85,Imagem:60},meu:{engajamento:MINHA.engajamento,posts_semana:MINHA.posts_semana,seguidores:MINHA.seguidores},suficiente:true,gerado_em:iso(AGORA-30*H)};
+const IDX={nicho:'Moda feminina',perfis:23,engajamento:2.8,posts_semana:2.2,seguidores:3600,formatos:{Reels:120,Carrossel:85,Imagem:60},meu:{engajamento:MINHA.engajamento,posts_semana:MINHA.posts_semana,seguidores:MINHA.seguidores},cidade:{nome:'Campinas',uf:'SP',populacao:1139047,ano:2022,lojas_ramo:7},suficiente:true,gerado_em:iso(AGORA-30*H)};
 const GOO={eu:{ok:true,nota:4.7,avaliacoes:86,link:'#',reviews:[{autor:'Júlia M.',nota:5,texto:'Atendimento maravilhoso e peças lindas. Voltarei sempre!',quando:'há 1 semana'},{autor:'Renata S.',nota:4,texto:'Gostei muito do vestido, só achei a entrega um pouco demorada.',quando:'há 3 semanas'}]},
  conc:[{nome:'Bella Trama Moda',ok:true,nota:4.4,avaliacoes:312,link:'#'},{nome:'Casa Íris Store',ok:true,nota:4.6,avaliacoes:128,link:'#'},{nome:'Lume Boutique',ok:true,nota:4.8,avaliacoes:41,link:'#'}],
  resumo:{reclamacoes:['Demora para responder no WhatsApp','Falta de tamanhos maiores em algumas peças','Trocas demoradas'],oportunidades:[{titulo:'Mostre a grade completa',texto:'Destaque que você tem do P ao GG em todas as peças.'},{titulo:'Troca rápida',texto:'Explique sua política de troca em um post fixado.'}]}};
@@ -95,7 +98,7 @@ const T={
  empresas:[{id:EID,user_id:UID,nome_fantasia:'Ateliê Aurora',razao_social:null,cnpj:null,segmento:'Moda feminina',modalidade:'ambas',cidade:'Campinas',instagram:'@atelieaurora.exemplo',site:'atelieaurora.exemplo',principal:true,criado_em:iso(AGORA-2*D),descricao:'Moda feminina com peças em linho e algodão.',logo:'',seguidores:3840,
   marca:{resumo:'Tons de rosa queimado e areia, fotos claras com luz natural e um clima delicado.',cores:[{hex:'#C0587E',nome:'Rosa queimado'},{hex:'#E9D8C4',nome:'Areia'},{hex:'#3A2E39',nome:'Ameixa'}],fundo:'claro',clima:'delicado e feminino',melhorias:[{titulo:'Use o mesmo fundo nas fotos de produto',texto:'Seu feed fica com cara de vitrine'}]},
   voz:{resumo:'Fala próxima e carinhosa, como uma amiga que entende de moda.',tom:'próxima e carinhosa',emojis:'poucos',tamanho:'curtas',regras:''}}],
- concorrentes:CONC.map((c,i)=>({id:c.id,user_id:UID,empresa_id:EID,nome:c.nome,instagram:c.ig,facebook:null,site:c.site||null,cidade:c.cidade,pausada:false,ultima_verificacao:iso(AGORA-(i+1)*H-12*6e4),criado_em:iso(AGORA-2*D)})),
+ concorrentes:CONC.map((c,i)=>({id:c.id,user_id:UID,empresa_id:EID,nome:c.nome,instagram:c.ig,facebook:null,site:c.site||null,mercadolivre:i===0?'BELLATRAMA.EXEMPLO':null,cidade:c.cidade,pausada:false,ultima_verificacao:iso(AGORA-(i+1)*H-12*6e4),criado_em:iso(AGORA-2*D)})),
  verificacoes:VERIF,alertas:ALERTAS,analises:ANALISES,termos:[],aprovacoes:[],assinaturas:[],extras:[],tarefas:[],
  conteudos:[{id:'ct1',empresa_id:EID,tipo:'post',titulo:'Coleção de linho: lançamento',status:'agendado',agendado_para:iso(AGORA+2*D).slice(0,10),criado_em:iso(AGORA-20*H),dados:{titulo:'Coleção de linho: lançamento',formato:'Reels',legenda:'Chegou a coleção de linho! Peças leves para os dias quentes.',hashtags:['modafeminina','linho','campinas']}}],
  planos:PLANOS,
@@ -103,6 +106,10 @@ const T={
  uso_ia:[{user_id:UID,mes:new Date(AGORA-3*H).toISOString().slice(0,7),total:23}]};
 
 /* respostas prontas do robô */
+const GBP={conectado:true,local_nome:'Ateliê Aurora',nota:4.7,total:86,lido_em:iso(AGORA-2*H),metricas:{ligacoes:[38,31],rotas:[64,70],site:[112,90],aparicoes:[5240,4710]},
+ avaliacoes:[{id:'g1',autor:'Renata Souza',nota:4,texto:'Gostei muito do vestido, só achei a entrega um pouco demorada.',quando:iso(AGORA-3*D),resposta:''},
+  {id:'g2',autor:'Júlia Martins',nota:5,texto:'Atendimento maravilhoso e peças lindas. Voltarei sempre!',quando:iso(AGORA-8*D),resposta:'Obrigada, Júlia! Te esperamos de volta.'},
+  {id:'g3',autor:'Carla Lima',nota:5,texto:'Provador confortável e a vendedora ajudou muito com os tamanhos.',quando:iso(AGORA-12*D),resposta:''}]};
 const SUG={fonte:'google',nicho:'Moda feminina',cidade:'Campinas',sugestoes:[
  {nome:'Flor de Renda Moda',instagram:'@florderenda.exemplo',site:'',cidade:'Campinas, SP',endereco:'Cambuí, Campinas',nota:4.7,avaliacoes:58,seguidores:4100,posts_semana:3,foto:'demo/s1.png'},
  {nome:'Vitória Moda Casual',instagram:'@vitoriamoda.exemplo',site:'',cidade:'Campinas, SP',endereco:'Taquaral, Campinas',nota:4.5,avaliacoes:96,seguidores:8700,posts_semana:4,foto:'demo/s2.png'},
@@ -123,6 +130,10 @@ async function invoca(body){await new Promise(r=>setTimeout(r,650));const a=body
    ia:{resumo:r.nome+' posta com frequência e aposta em fotos de produto. Leitura de demonstração.',fazendo:['Posta cerca de '+[3,4,2,6,2][k]+' vezes por semana.'],mudancas:[],rebater:[{titulo:'Mostre o seu diferencial',texto:'Grave um Reels mostrando a grade do P ao GG.'}],metas:[]}};
   CONC.push(nova);return {ok:true,ia_ok:true,site_ok:false,dados:dadosDe(nova)}}
  if(a==='sugerir')return SUG;
+ if(a==='gbp_status')return {ativo:true,conectado:true,local_nome:'Ateliê Aurora',escolher:[]};
+ if(a==='gbp_painel'||a==='gbp_atualizar')return GBP;
+ if(a==='gbp_responder'){const v=GBP.avaliacoes.find(x=>x.id===body.id);if(v)v.resposta=body.texto;return {ok:true}}
+ if(a==='responder')return {texto:'Oi, '+String((body.avaliacao||{}).autor||'').split(' ')[0]+'! Obrigada pela avaliação. Sentimos muito pela demora na entrega: já mudamos de transportadora para Campinas. Chama a gente no WhatsApp que resolvemos o que precisar.'};
  if(a==='gerar')return gerar(body);
  if(a==='perfil')return PERFIL_AN;if(a==='calendario')return CAL;if(a==='indice')return IDX;if(a==='google')return GOO;
  if(a==='marca'){const E=T.empresas[0];return Object.assign({},E.marca,{voz:E.voz})}

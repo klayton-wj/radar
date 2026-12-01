@@ -127,7 +127,7 @@ R5.inicioMes=function(){return new Date(Date.now()-30*864e5).toISOString()};
 R5.carregaMes=async function(){const emp=EMP_ID,ini=R5.inicioMes();
  try{const r=await sb.from('alertas').select('tipo,criado_em').eq('empresa_id',emp).gte('criado_em',ini).limit(1000);const L=(r&&r.data)||[];
   let seg=null;const c0=conc.find(c=>!c.pausada)||conc[0];if(c0){try{const H=await histConc(c0.id);const M=(H||[]).filter(x=>typeof x.meus==='number'&&x.feita_em>=ini);if(M.length>1)seg=M[M.length-1].meus-M[0].meus}catch(e){}}
-  R5.mes={emp,t:Date.now(),avisos:L.filter(a=>/viral|promocao|seguidores|tendencia/.test(a.tipo)).length,promos:L.filter(a=>a.tipo==='promocao').length,seg}}
+  R5.mes={emp,t:Date.now(),avisos:L.filter(a=>/viral|promocao|seguidores|tendencia|preco/.test(a.tipo)).length,promos:L.filter(a=>a.tipo==='promocao').length,seg}}
  catch(e){R5.mes={emp,t:Date.now(),erro:1}}
  const el=$('r5mes');if(el){el.innerHTML=R5.mesTiles();afterRender()}};
 R5.mesTiles=function(){const m=R5.mes;if(!m||m.carregando)return '<div class="mes-g">'+'<div class="mt skel"></div>'.repeat(4)+'</div>';
@@ -394,5 +394,3 @@ if(TOUR.concorrente&&TOUR.concorrente[0])TOUR.concorrente[0]=['.hero','A concorr
 
 /* liga o app só agora, com todas as telas novas no lugar */
 window.RADAR_OK5=1;
-window.RADAR_OK=window.RADAR_OK1&&window.RADAR_OK2&&window.RADAR_OK3&&window.RADAR_OK4?1:0;
-if(typeof iniciarRadar==='function')iniciarRadar();

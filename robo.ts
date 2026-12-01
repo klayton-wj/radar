@@ -1,4 +1,5 @@
 import { montaCriacao } from "./criar.ts?v=27";
+import { montaExtras } from "./extra.ts?v=1";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -579,12 +580,15 @@ let { data: loja } = c.empresa_id ? await db.from("empresas").select("*").eq("id
 if (!loja) loja = (await db.from("empresas").select("*").eq("user_id", c.user_id).order("principal", { ascending: false }).limit(1).maybeSingle()).data;
 const { data: ant } = await db.from("verificacoes").select("dados,feita_em").eq("concorrente_id", c.id)
 .order("feita_em", { ascending: false }).limit(1).maybeSingle();
-const [site, ig, minhaIg] = await Promise.all([
+const [site, ig, minhaIg, ml] = await Promise.all([
 c.site ? lerSite(c.site) : Promise.resolve({ ok: false, erro: "sem site cadastrado" } as any),
 lerInstagram(c.instagram),
 loja?.instagram ? lerInstagram(loja.instagram) : Promise.resolve({ ok: false } as any),
+c.mercadolivre ? EX.lerMercadoLivre(c.mercadolivre) : Promise.resolve(null),
 ]);
 const mudancas = compara(ant?.dados?.site, site);
+const prSite = EX.mudouPrecos(ant?.dados?.site, site, "site"), prMl = EX.mudouPrecos(ant?.dados?.mercadolivre, ml, "mercadolivre");
+mudancas.push(...EX.textosPrecos(prSite), ...EX.textosPrecos(prMl));
 if (ig.ok && ant?.dados?.instagram?.ok) {
 const dif = ig.seguidores - ant.dados.instagram.seguidores;
 if (Math.abs(dif) >= Math.max(20, ant.dados.instagram.seguidores * 0.01)) mudancas.push(`${dif > 0 ? "Ganhou" : "Perdeu"} ${Math.abs(dif)} seguidores desde a última leitura`);
@@ -592,7 +596,7 @@ const antigos = new Set((ant.dados.instagram.posts || []).map((p: any) => p.link
 const novos = ig.posts.filter((p: any) => !antigos.has(p.link)).length;
 if (novos) mudancas.push(`${novos} post(s) novo(s) no Instagram`);
 }
-const temDado = site.ok || ig.ok;
+const temDado = site.ok || ig.ok || !!(ml as any)?.ok;
 const igAss = ig.ok ? ig.posts.map((p: any) => p.link + p.curtidas).join("|") : "";
 const assinatura = await hash(((site as any).assinatura || "") + igAss);
 const mesmaCoisa = ant?.dados?.assinatura === assinatura && ant?.dados?.ia && !ant.dados.ia.erro;
@@ -605,7 +609,9 @@ const ia = !temDado ? { erro: "sem_dados" }
 : await gemini(montaPrompt(loja, minhaIg, c, site, ig, mudancas), true);
 const ia_em = reusa ? iaEm : new Date().toISOString();
 const { amostra: _a, ...siteSalvo } = site as any;
-const dados = { versao: 6, site: siteSalvo, instagram: ig, minha_loja: minhaIg, anuncios: { biblioteca: bibliotecaAnuncios(c) }, mudancas, ia, ia_em, assinatura };
+const precos = { quedas: [...prSite.quedas.map((x: any) => ({ ...x, origem: "site" })), ...prMl.quedas.map((x: any) => ({ ...x, origem: "mercadolivre" }))].slice(0, 8),
+altas: [...prSite.altas.map((x: any) => ({ ...x, origem: "site" })), ...prMl.altas.map((x: any) => ({ ...x, origem: "mercadolivre" }))].slice(0, 6), em: new Date().toISOString() };
+const dados = { versao: 6, site: siteSalvo, instagram: ig, minha_loja: minhaIg, mercadolivre: ml, precos, anuncios: { biblioteca: bibliotecaAnuncios(c) }, mudancas, ia, ia_em, assinatura };
 const agora = new Date().toISOString();
 await db.from("verificacoes").insert({ concorrente_id: c.id, user_id: c.user_id, feita_em: agora, dados });
 await db.from("concorrentes").update({ ultima_verificacao: agora }).eq("id", c.id);
@@ -651,6 +657,9 @@ const velhas = new Set(ant.dados.site.promocoes || []);
 (site as any).promocoes.filter((x: string) => !velhas.has(x)).slice(0, 2).forEach((x: string) =>
 alertas.push({ ...base, tipo: "promocao", chave: c.id + ":" + x.slice(0, 80), titulo: `${c.nome} lançou promoção`, texto: x, link: (site as any).url }));
 }
+for (const q of precos.quedas.slice(0, 2)) alertas.push({ ...base, tipo: "preco", chave: c.id + ":" + (q.link || q.nome).slice(0, 120) + ":" + q.para,
+titulo: `${c.nome} baixou o preço${q.origem === "mercadolivre" ? " no Mercado Livre" : ""}: ${corta(q.nome, 60)}`,
+texto: `De R$ ${q.de.toFixed(2).replace(".", ",")} para R$ ${q.para.toFixed(2).replace(".", ",")} (${q.pct}%)`, link: q.link || "" });
 if (alertas.length) await db.from("alertas").upsert(alertas, { onConflict: "user_id,tipo,chave", ignoreDuplicates: true });
 return { id: c.id, nome: c.nome, site_ok: site.ok, ig_ok: ig.ok, ia_ok: !(ia as any).erro, feita_em: agora, dados };
 }
@@ -835,7 +844,8 @@ await db.from("uso_ia").upsert({ user_id: uid, mes: mesAtual(), total: usado + 1
 return null;
 }
 const PRECISA: Record<string, string> = { perfil: "perfil", calendario: "calendario", campanha: "campanhas", reescrever: "inspiracoes", gerar: "gerador", indice: "indice",
-ajustar: "gerador", voz: "gerador", produtos: "gerador", imagem: "gerador", marca: "gerador", briefing: "gerador", carrossel: "gerador", pagina: "gerador", imagem_ia: "gerador", turbinar: "gerador", google: "avaliacoes", responder: "avaliacoes" };
+ajustar: "gerador", voz: "gerador", produtos: "gerador", imagem: "gerador", marca: "gerador", briefing: "gerador", carrossel: "gerador", pagina: "gerador", imagem_ia: "gerador", turbinar: "gerador", google: "avaliacoes", responder: "avaliacoes",
+gbp_link: "avaliacoes", gbp_conectar: "avaliacoes", gbp_escolher: "avaliacoes", gbp_painel: "avaliacoes", gbp_atualizar: "avaliacoes", gbp_responder: "avaliacoes" };
 const NOME_REC: Record<string, string> = { perfil: "Meu perfil", calendario: "Calendário", campanhas: "Campanhas", inspiracoes: "Inspirações", gerador: "Criar com IA", indice: "Índice do nicho", aprovacao: "Aprovação do cliente", avaliacoes: "Avaliações do Google", whatsapp: "Alertas no WhatsApp", resumo_diario: "Resumo do dia" };
 
 async function indiceNicho(emp: any) {
@@ -852,7 +862,17 @@ const med = (arr: number[]) => { const a = arr.filter((x) => x >= 0).sort((x, y)
 const formatos: Record<string, number> = {};
 valores.forEach((ig) => (ig.ritmo?.formatos || []).forEach((f: any) => { formatos[f.formato] = (formatos[f.formato] || 0) + f.posts; }));
 const meu = emp.instagram ? await lerInstagram(emp.instagram, 24) : { ok: false } as any;
-return {
+let cidade: any = null;
+try {
+const { data: dono } = await db.from("perfis").select("uf").eq("id", emp.user_id).maybeSingle();
+const cid = await EX.cidadeIBGE(emp.cidade || "", dono?.uf || "");
+if (cid) {
+const nomeCid = String(cid.nome).replace(/[%_]/g, "");
+const { data: cc } = ids.length ? await db.from("concorrentes").select("instagram").in("empresa_id", ids).ilike("cidade", `%${nomeCid}%`).limit(1000) : { data: [] } as any;
+cidade = { nome: cid.nome, uf: cid.uf, populacao: cid.populacao, ano: cid.ano, lojas_ramo: new Set((cc || []).map((x: any) => String(x.instagram || "").toLowerCase())).size };
+}
+} catch (_) { cidade = null; }
+return { cidade,
 nicho: emp.segmento, perfis: valores.length,
 engajamento: med(valores.map((x) => x.engajamento)), posts_semana: med(valores.map((x) => x.posts_semana)),
 seguidores: med(valores.map((x) => x.seguidores)), formatos,
@@ -1240,6 +1260,7 @@ return data;
 }
 
 const CR = montaCriacao({ db, corta, lerSite, salva, lerInstagram, gemini, iaVisao, lojaTxt, contexto, ADAPTA, hoje, env, tem, planoDe, GRAPH, UA, baixa, urlDe });
+const EX = montaExtras({ db, env, corta, salva, SITE_URL });
 
 Deno.serve(async (req: Request) => {
 if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -1393,7 +1414,7 @@ if (!emp && body.acao) return resp({ erro: "Loja não encontrada." }, 404);
 const rec = PRECISA[body.acao];
 if (rec && !tem(p, rec)) return resp({ erro: `${NOME_REC[rec] || "Este recurso"} não está no plano ${p.nome}. Veja os planos para liberar.`, bloqueado: rec }, 403);
 if (!(await balde(uid, "min:" + minutoAtual(), 8))) return resp({ erro: "Muitos pedidos em sequência. Espere 1 minuto e tente de novo.", limite: true }, 429);
-const DIA: Record<string, number> = { briefing: 30, produtos: 10, indice: 10, termo: 20, imagem: 60, sugerir: 5 };
+const DIA: Record<string, number> = { briefing: 30, produtos: 10, indice: 10, termo: 20, imagem: 60, sugerir: 5, gbp_responder: 40, gbp_atualizar: 6, gbp_link: 20 };
 if (DIA[body.acao] && !(await balde(uid, "dia:" + hoje() + ":" + body.acao, DIA[body.acao]))) return resp({ erro: "Você chegou ao limite de hoje para esta ação. Amanhã libera de novo.", limite: true }, 429);
 if (body.acao === "google") {
 const { data: g } = await db.from("analises").select("dados,criado_em").eq("empresa_id", emp.id).eq("tipo", "google").eq("chave", "atual").maybeSingle();
@@ -1423,6 +1444,13 @@ if (body.acao === "google") return await bg(() => CR.atualizarGoogle(emp));
 if (body.acao === "responder") return await bg(() => CR.responderAvaliacao(emp, body.avaliacao));
 if (body.acao === "indice") return await bg(async () => { const r = await indiceNicho(emp); await salva(emp, "indice", "atual", r); return r; });
 if (body.acao === "sugerir") return await bg(() => sugerirConcorrentes(emp));
+if (body.acao === "gbp_status") return resp(await EX.gbpStatus(emp));
+if (body.acao === "gbp_link") return resp(await EX.gbpLink(uid, emp));
+if (body.acao === "gbp_conectar") return resp(await EX.gbpConectar(uid, emp, String(body.code || ""), String(body.state || "")));
+if (body.acao === "gbp_escolher") return resp(await EX.gbpEscolher(emp, body.i));
+if (body.acao === "gbp_painel" || body.acao === "gbp_atualizar") return resp(await EX.gbpPainel(emp, body.acao === "gbp_atualizar"));
+if (body.acao === "gbp_responder") return resp(await EX.gbpResponder(emp, String(body.id || ""), String(body.texto || "")));
+if (body.acao === "gbp_desconectar") return resp(await EX.gbpDesconectar(emp));
 if (body.acao === "termo") {
 const { data: t } = await db.from("termos").select("*").eq("id", body.termo_id).eq("user_id", uid).maybeSingle();
 if (!t) return resp({ erro: "Termo não encontrado." }, 404);
