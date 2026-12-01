@@ -183,6 +183,21 @@ reviews: (p.reviews || []).map((v: any) => ({ nota: v.rating, texto: corta(v.tex
 };
 } catch (e) { return { ok: false, erro: e instanceof Error ? e.message : String(e) }; }
 }
+async function buscarLugares(consulta: string, n = 15) {
+if (!GOOGLE_KEY) return [];
+try {
+const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+method: "POST", signal: AbortSignal.timeout(12000),
+headers: { "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+"X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.websiteUri,places.googleMapsUri" },
+body: JSON.stringify({ textQuery: consulta, languageCode: "pt-BR", regionCode: "BR", pageSize: Math.min(20, n) }),
+});
+const j = await r.json();
+if (!r.ok) return [];
+return (j.places || []).map((p: any) => ({ nome: p.displayName?.text || "", endereco: p.formattedAddress || "", nota: p.rating ?? null, avaliacoes: p.userRatingCount ?? 0, site: p.websiteUri || "", link: p.googleMapsUri || "" }));
+} catch { return []; }
+}
+
 async function atualizarGoogle(emp: any) {
 const { data: cs } = await db.from("concorrentes").select("id,nome,cidade,instagram").eq("empresa_id", emp.id).eq("pausada", false).limit(15);
 const cidade = emp.cidade || "";
@@ -482,6 +497,6 @@ delete ia.modelo;
 return { ...ia, verba: { por_dia, dias, total: por_dia * dias }, post: { link: p.link } };
 }
 
-return { gerarLivre, ajustarTexto, aprenderVoz, meusProdutos, imagemComoDados, atualizarGoogle, responderAvaliacao, medirConteudos, googleDoDia, enviaWhatsApp, vozTxt,
+return { buscarLugares, gerarLivre, ajustarTexto, aprenderVoz, meusProdutos, imagemComoDados, atualizarGoogle, responderAvaliacao, medirConteudos, googleDoDia, enviaWhatsApp, vozTxt,
 perfilMarca, briefing, gerarCarrossel, refazerPagina, imagemIA, turbinarPost };
 }

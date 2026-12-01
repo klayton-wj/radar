@@ -1,4 +1,4 @@
-import { montaCriacao } from "./criar.ts?v=25";
+import { montaCriacao } from "./criar.ts?v=26";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -836,7 +836,7 @@ return null;
 }
 const PRECISA: Record<string, string> = { perfil: "perfil", calendario: "calendario", campanha: "campanhas", reescrever: "inspiracoes", gerar: "gerador", indice: "indice",
 ajustar: "gerador", voz: "gerador", produtos: "gerador", imagem: "gerador", marca: "gerador", briefing: "gerador", carrossel: "gerador", pagina: "gerador", imagem_ia: "gerador", turbinar: "gerador", google: "avaliacoes", responder: "avaliacoes" };
-const NOME_REC: Record<string, string> = { perfil: "Meu perfil", calendario: "Calendário", campanhas: "Campanhas", inspiracoes: "Inspirações", gerador: "Criar com IA", indice: "Índice do nicho", aprovacao: "Aprovação do cliente", avaliacoes: "Avaliações do Google", whatsapp: "Alertas no WhatsApp" };
+const NOME_REC: Record<string, string> = { perfil: "Meu perfil", calendario: "Calendário", campanhas: "Campanhas", inspiracoes: "Inspirações", gerador: "Criar com IA", indice: "Índice do nicho", aprovacao: "Aprovação do cliente", avaliacoes: "Avaliações do Google", whatsapp: "Alertas no WhatsApp", resumo_diario: "Resumo do dia" };
 
 async function indiceNicho(emp: any) {
 const { data: lojas } = await db.from("empresas").select("id").eq("segmento", emp.segmento).limit(400);
@@ -912,13 +912,146 @@ return await smtpEnvia(para, assunto, html);
 } catch (e) { console.error("email", e); return false; }
 }
 const esc = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
-const moldura = (titulo: string, corpo: string) => `<!doctype html><html><body style="margin:0;background:#f4f4f7;font-family:Segoe UI,Roboto,Arial,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table width="100%" style="max-width:560px;background:#fff;border-radius:18px;overflow:hidden">
-<tr><td style="height:6px;background:#d62976;background-image:linear-gradient(90deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)"></td></tr>
-<tr><td style="padding:26px 28px 6px"><b style="font-size:20px;color:#15151f">Radar</b><h1 style="font-size:21px;margin:14px 0 0;color:#15151f">${titulo}</h1></td></tr>
-<tr><td style="padding:8px 28px 26px;font-size:14.5px;line-height:1.55;color:#3b3b4a">${corpo}
-<p style="margin-top:22px"><a href="${SITE_URL}app.html" style="background:#d62976;color:#fff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:12px;display:inline-block">Abrir o Radar</a></p></td></tr>
-</table><p style="font-size:11px;color:#9a9aa8">Radar · Inteligência de concorrência para lojas e negócios</p></td></tr></table></body></html>`;
+const moldura = (titulo: string, corpo: string) => `<!doctype html><html><body style="margin:0;background:#F4F1F7;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden">
+<tr><td style="background:#17151F;padding:18px 28px"><img src="${SITE_URL}icons/email-logo.png" width="132" height="36" alt="Radar" style="display:block;border:0"></td></tr>
+<tr><td style="height:4px;background:#D62976;background-image:linear-gradient(90deg,#E0457F,#9B3FD0)"></td></tr>
+<tr><td style="padding:24px 28px 6px"><h1 style="font-size:21px;margin:0;color:#17151F">${titulo}</h1></td></tr>
+<tr><td style="padding:8px 28px 26px;font-size:14.5px;line-height:1.55;color:#3B3848">${corpo}
+<p style="margin-top:22px"><a href="${SITE_URL}app.html" style="background:#17151F;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:12px;display:inline-block">Abrir o Radar</a></p></td></tr>
+</table><p style="font-size:11px;color:#8A8599;margin-top:14px">Radar de Concorrência · Você recebe este e-mail porque tem conta no Radar. Para mudar os avisos, abra Minha conta → Avisos.</p></td></tr></table></body></html>`;
+
+// ---------- Etapa 17: sugestão de concorrentes e resumo do dia ----------
+const igDoSite = (html: string) => {
+const ruins = new Set(["p", "reel", "reels", "explore", "accounts", "stories", "tv", "about", "developer", "legal", "direct", "sharer", "share"]);
+for (const m of html.matchAll(/instagram\.com\/([A-Za-z0-9_.]{2,30})/gi)) {
+const u = m[1].replace(/\.+$/, "").toLowerCase();
+if (!ruins.has(u)) return u;
+}
+return "";
+};
+const soNumeros = (s: string) => String(s || "").replace(/\D/g, "");
+
+async function sugerirConcorrentes(emp: any) {
+const seg = String(emp.segmento || "").trim();
+const cidade = String(emp.cidade || "").trim();
+if (!seg) return { erro: "Informe o nicho da loja em Minha conta para receber sugestões." };
+const { data: ja } = await db.from("concorrentes").select("instagram").eq("empresa_id", emp.id);
+const fora = new Set((ja || []).map((c: any) => String(c.instagram || "").replace(/^@/, "").toLowerCase()));
+fora.add(String(emp.instagram || "").replace(/^@/, "").toLowerCase());
+const cands: any[] = [];
+let fonte = "ia";
+// 1) Google Maps: lojas do mesmo nicho na cidade, com site
+const lugares: any[] = await CR.buscarLugares(`${seg} em ${cidade || "Brasil"}`, 15).catch(() => []);
+if (lugares.length) {
+fonte = "google";
+const comSite = lugares.filter((l) => l.site).slice(0, 10);
+await Promise.all(comSite.map(async (l) => {
+try { const r = await baixa(l.site, 8000); if (r.ok) l.instagram = igDoSite(r.txt.slice(0, 600000)); } catch { /* site fora do ar */ }
+}));
+lugares.forEach((l) => { if (l.instagram) cands.push(l); });
+}
+// 2) IA completa a lista quando o Google não achou o bastante
+if (cands.length < 4) {
+const r: any = await gemini(`Liste até 10 lojas reais e conhecidas do nicho "${seg}"${cidade ? ` na cidade ${cidade}` : " no Brasil"} que têm perfil comercial no Instagram.
+Responda APENAS com este JSON: {"lojas": [{"nome": "nome da loja", "instagram": "usuario_sem_arroba"}]}`, true);
+for (const x of (r && !r.erro && Array.isArray(r.lojas) ? r.lojas : [])) {
+const u = String(x.instagram || "").replace(/^@/, "").replace(/.*instagram\.com\//i, "").replace(/[/?#].*$/, "").trim().toLowerCase();
+if (/^[a-z0-9_.]{2,30}$/.test(u) && !cands.some((c) => c.instagram === u)) cands.push({ nome: String(x.nome || u).slice(0, 80), instagram: u, fonte: "ia" });
+}
+}
+// 3) Confere no Instagram: só entra perfil comercial que existe de verdade
+const unicos = cands.filter((c, i, a) => c.instagram && !fora.has(c.instagram) && a.findIndex((y) => y.instagram === c.instagram) === i).slice(0, 12);
+const ok: any[] = [];
+for (let i = 0; i < unicos.length; i += 4) {
+await Promise.all(unicos.slice(i, i + 4).map(async (c) => {
+const ig: any = await lerInstagram(c.instagram, 6);
+if (!ig.ok) return;
+ok.push({
+nome: corta(c.nome || ig.nome || ig.usuario, 60), instagram: "@" + ig.usuario, site: c.site || ig.site || "",
+cidade: cidade, endereco: c.endereco || "", nota: c.nota ?? null, avaliacoes: c.avaliacoes ?? null,
+seguidores: ig.seguidores, posts_semana: ig.posts_semana, foto: ig.foto || "", bio: corta(ig.bio || "", 140),
+});
+}));
+}
+ok.sort((a, b) => (b.seguidores || 0) - (a.seguidores || 0));
+return { sugestoes: ok.slice(0, 8), fonte, nicho: seg, cidade };
+}
+
+// melhor faixa de horário e melhor dia, somando as concorrentes
+function melhorHorario(verifs: any[], diaSemana: number) {
+const faixas: Record<string, { n: number; s: number }> = {};
+let dias: Record<string, { n: number; s: number }> = {};
+for (const v of verifs) {
+const ig = v?.dados?.instagram;
+if (!ig?.ok) continue;
+for (const f of ig.ritmo?.faixas || []) { if (!f.posts) continue; const o = faixas[f.faixa] || (faixas[f.faixa] = { n: 0, s: 0 }); o.n += f.posts; o.s += f.media * f.posts; }
+for (const d of ig.ritmo?.dias || []) { if (!d.posts) continue; const o = dias[d.dia] || (dias[d.dia] = { n: 0, s: 0 }); o.n += d.posts; o.s += d.media * d.posts; }
+}
+const melhor = (o: Record<string, { n: number; s: number }>) => Object.entries(o).filter(([, v]) => v.n >= 2).sort((a, b) => b[1].s / b[1].n - a[1].s / a[1].n)[0]?.[0] || "";
+const hojeNome = DIAS[diaSemana];
+const dHoje = dias[hojeNome];
+return { faixa: melhor(faixas), dia: melhor(dias), hojeBom: !!(dHoje && melhor(dias) === hojeNome) };
+}
+
+async function resumoDaLoja(uid: string, emp: any, horas: number, diaSemana: number) {
+const desde = new Date(Date.now() - horas * 3600e3).toISOString();
+const [{ data: al }, { data: cs }] = await Promise.all([
+db.from("alertas").select("titulo,tipo,criado_em").eq("user_id", uid).eq("empresa_id", emp.id).gte("criado_em", desde).order("criado_em", { ascending: false }).limit(20),
+db.from("concorrentes").select("id").eq("empresa_id", emp.id).eq("pausada", false).limit(15),
+]);
+const ids = (cs || []).map((c: any) => c.id);
+const { data: vs } = ids.length ? await db.from("verificacoes").select("concorrente_id,feita_em,dados").in("concorrente_id", ids).order("feita_em", { ascending: false }).limit(ids.length * 2) : { data: [] } as any;
+const ult: any[] = [];
+const vistos = new Set<string>();
+for (const v of vs || []) if (!vistos.has(v.concorrente_id)) { vistos.add(v.concorrente_id); ult.push(v); }
+const h = melhorHorario(ult, diaSemana);
+let sugestao = "";
+for (const v of ult) { const r = v?.dados?.ia?.rebater?.[0]; if (r?.titulo) { sugestao = r.titulo + (r.texto ? ": " + corta(String(r.texto), 140) : ""); break; } }
+return { loja: emp.nome_fantasia, novidades: (al || []).map((a: any) => a.titulo), total: (al || []).length, horario: h, sugestao, concorrentes: ids.length };
+}
+
+async function resumosDiarios(forcar = false) {
+const br = new Date(Date.now() - 3 * 3600e3);
+if (!forcar && (br.getUTCHours() < 8 || br.getUTCHours() > 10)) return 0;
+const dia = br.toISOString().slice(0, 10);
+const { data: pfs } = await db.from("perfis").select("id,nome,whatsapp,resumo_canal,resumo_ultimo")
+.neq("resumo_canal", "off").or(`resumo_ultimo.is.null,resumo_ultimo.lt.${dia}`).order("resumo_ultimo", { ascending: true, nullsFirst: true }).limit(30);
+let n = 0;
+for (const pf of pfs || []) {
+await db.from("perfis").update({ resumo_ultimo: dia }).eq("id", pf.id);
+const p = await planoDe(pf.id);
+const diario = tem(p, "resumo_diario");
+if (!diario && br.getUTCDay() !== 1) continue; // Grátis: resumo da semana, às segundas
+const { data: lojas } = await db.from("empresas").select("id,nome_fantasia").eq("user_id", pf.id).order("principal", { ascending: false }).order("criado_em").limit(3);
+if (!lojas?.length) continue;
+const partes = await Promise.all(lojas.map((e: any) => resumoDaLoja(pf.id, e, diario ? 24 : 24 * 7, br.getUTCDay())));
+if (!partes.some((x) => x.concorrentes)) continue;
+const nome = String(pf.nome || "").split(" ")[0] || "tudo bem";
+const quando = diario ? "de hoje" : "da semana";
+const linhas = partes.map((x) => {
+const nov = x.total ? `${x.total} novidade${x.total > 1 ? "s" : ""} nas concorrentes: ${x.novidades.slice(0, 2).join("; ")}` : "nenhuma novidade nas concorrentes";
+const hora = x.horario.faixa ? `Melhor horário para postar: ${x.horario.faixa.replace(/\s*\(.*\)/, "").toLowerCase()} (${x.horario.faixa.replace(/^[^(]*\(|\)$/g, "")})` : "";
+return [lojas.length > 1 ? x.loja + ": " : "", nov, hora && ". " + hora, x.sugestao && ". Sugestão: " + x.sugestao].join("");
+});
+const txt = `Bom dia, ${nome}! Resumo ${quando} do Radar · ${linhas.join(" · ")} · Abra o Radar: ${SITE_URL}app.html`;
+let foi = false;
+if (pf.resumo_canal === "whatsapp" && pf.whatsapp) foi = await CR.enviaWhatsApp(pf.whatsapp, txt);
+if (!foi) {
+const { data: au } = await db.auth.admin.getUserById(pf.id).catch(() => ({ data: null } as any));
+const email = au?.user?.email || "";
+const corpo = `<p>Bom dia, ${esc(nome)}! Este é o seu resumo ${quando}.</p>` + partes.map((x) =>
+`<div style="border:1px solid #ece8f1;border-radius:14px;padding:14px 16px;margin:12px 0">` +
+(lojas.length > 1 ? `<b style="color:#17151f">${esc(x.loja)}</b><br>` : "") +
+`<p style="margin:6px 0 4px;color:#17151f"><b>O que mudou:</b> ${x.total ? esc(x.novidades.slice(0, 4).join(" · ")) : "nenhuma novidade nas concorrentes."}</p>` +
+(x.horario.faixa ? `<p style="margin:4px 0"><b>Melhor horário para postar:</b> ${esc(x.horario.faixa)}. É quando os posts do seu nicho recebem mais curtidas e comentários.</p>` : "") +
+(x.sugestao ? `<p style="margin:4px 0"><b>O que fazer:</b> ${esc(x.sugestao)}</p>` : "") + `</div>`).join("");
+foi = await enviaEmail(email, `Seu resumo ${quando} · Radar`, moldura(`Resumo ${quando}`, corpo));
+}
+if (foi) n++;
+}
+return n;
+}
 
 async function emailsDeAlerta() {
 const { data: pend } = await db.from("alertas").select("*").eq("enviado", false).order("criado_em").limit(200);
@@ -1167,6 +1300,7 @@ return resp(out);
 
 if (CRON_SECRET && req.headers.get("x-cron-secret") === CRON_SECRET) {
 await db.rpc("vencer_assinaturas").then(() => {}, () => {});
+await db.rpc("fim_testes").then(() => {}, () => {});
 const limite = new Date(Date.now() - SEIS_HORAS + 5 * 60 * 1000).toISOString();
 const { data: candidatos, error } = await db.from("concorrentes").select("*").eq("pausada", false)
 .lte("ultima_verificacao", limite).order("ultima_verificacao", { ascending: true }).limit(60);
@@ -1186,16 +1320,18 @@ try { const r = await verificar(c); feitos.push({ nome: r.nome, site_ok: r.site_
 catch (e) { feitos.push({ nome: c.nome, erro: String(e) }); }
 }));
 }
-const { data: ts } = await db.from("termos").select("*").lte("ultima_leitura", limite).order("ultima_leitura", { ascending: true }).limit(5);
+// hashtags acompanhadas ficam desligadas (usavam o limite de 30 hashtags por semana da Meta); liga com LER_TERMOS=1
+const { data: ts } = env("LER_TERMOS") === "1" ? await db.from("termos").select("*").lte("ultima_leitura", limite).order("ultima_leitura", { ascending: true }).limit(5) : { data: [] } as any;
 let termos = 0;
 for (const t of ts || []) { try { await atualizarTermo(t); termos++; } catch { /* segue */ } }
 const emails = await emailsDeAlerta().catch(() => 0);
 const relatorios = await relatoriosMensais().catch(() => 0);
+const resumos = await resumosDiarios().catch((e) => { console.error("resumo", e); return 0; });
 await db.from("tarefas").delete().lt("criado_em", new Date(Date.now() - 86400e3).toISOString()).then(() => {}, () => {});
 await db.from("uso_baldes").delete().lt("criado_em", new Date(Date.now() - 2 * 86400e3).toISOString()).then(() => {}, () => {});
 const medidos = await CR.medirConteudos().catch((e) => { console.error("medir", e); return 0; });
 const google = await CR.googleDoDia().catch((e) => { console.error("google", e); return 0; });
-return resp({ verificados: feitos.length, feitos, termos, emails, relatorios, medidos, google });
+return resp({ verificados: feitos.length, feitos, termos, emails, relatorios, resumos, medidos, google });
 }
 
 const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -1257,7 +1393,7 @@ if (!emp && body.acao) return resp({ erro: "Loja não encontrada." }, 404);
 const rec = PRECISA[body.acao];
 if (rec && !tem(p, rec)) return resp({ erro: `${NOME_REC[rec] || "Este recurso"} não está no plano ${p.nome}. Veja os planos para liberar.`, bloqueado: rec }, 403);
 if (!(await balde(uid, "min:" + minutoAtual(), 8))) return resp({ erro: "Muitos pedidos em sequência. Espere 1 minuto e tente de novo.", limite: true }, 429);
-const DIA: Record<string, number> = { briefing: 30, produtos: 10, indice: 10, termo: 20, imagem: 60 };
+const DIA: Record<string, number> = { briefing: 30, produtos: 10, indice: 10, termo: 20, imagem: 60, sugerir: 5 };
 if (DIA[body.acao] && !(await balde(uid, "dia:" + hoje() + ":" + body.acao, DIA[body.acao]))) return resp({ erro: "Você chegou ao limite de hoje para esta ação. Amanhã libera de novo.", limite: true }, 429);
 if (body.acao === "google") {
 const { data: g } = await db.from("analises").select("dados,criado_em").eq("empresa_id", emp.id).eq("tipo", "google").eq("chave", "atual").maybeSingle();
@@ -1286,6 +1422,7 @@ if (body.acao === "imagem") return resp(await CR.imagemComoDados(String(body.url
 if (body.acao === "google") return await bg(() => CR.atualizarGoogle(emp));
 if (body.acao === "responder") return await bg(() => CR.responderAvaliacao(emp, body.avaliacao));
 if (body.acao === "indice") return await bg(async () => { const r = await indiceNicho(emp); await salva(emp, "indice", "atual", r); return r; });
+if (body.acao === "sugerir") return await bg(() => sugerirConcorrentes(emp));
 if (body.acao === "termo") {
 const { data: t } = await db.from("termos").select("*").eq("id", body.termo_id).eq("user_id", uid).maybeSingle();
 if (!t) return resp({ erro: "Termo não encontrado." }, 404);

@@ -5,10 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>Termos e privacidade · Radar</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#15151f;--muted:#5b5b6b;--line:#ececf3;--bg:#f7f7fa;--pink:#d62976;--ig:linear-gradient(135deg,#fa7e1e,#d62976 45%,#962fbf 75%,#4f5bd5)}
+:root{--ink:#17151F;--muted:#5b5b6b;--line:#E7E2EC;--bg:#F7F5FA;--pink:#d62976;--ig:linear-gradient(120deg,#E0457F,#9B3FD0)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Segoe UI",Roboto,system-ui,-apple-system,Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"Segoe UI",Roboto,system-ui,-apple-system,Arial,sans-serif}
 .bar{height:6px;background:var(--ig)}
 .wrap{max-width:760px;margin:0 auto;padding:24px 16px 70px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
@@ -27,7 +30,7 @@ a{color:var(--pink)}
 <body>
 <div class="bar"></div>
 <div class="wrap">
- <div class="top"><a class="logo" href="./"><i></i>Radar</a><nav><a href="#termos">Termos</a><a href="#privacidade">Privacidade</a></nav></div>
+ <div class="top"><a class="logo" href="./"><img src="icons/icon-192.png" alt="" width="34" height="34" style="border-radius:10px">Radar</a><nav><a href="#termos">Termos</a><a href="#privacidade">Privacidade</a></nav></div>
 
  <section class="card" id="termos">
   <h1>Termos de uso</h1>
@@ -47,6 +50,7 @@ a{color:var(--pink)}
   <h2>5. Planos e pagamento</h2>
   <ul>
    <li>O plano Grátis não tem cobrança. Os planos pagos são mensais e cobrados no cartão pelo Stripe.</li>
+   <li>Toda conta nova ganha 7 dias do plano Pro grátis, sem cartão, uma vez por CPF. No fim do teste, a conta volta para o Grátis, a não ser que você assine. Nada é apagado: as concorrentes acima do limite do Grátis ficam pausadas até você ter vaga.</li>
    <li>Você pode cancelar quando quiser em Conta → Plano e pagamento. O acesso pago continua até o fim do período já pago.</li>
    <li>Na troca de plano, a diferença é calculada pelos dias do mês e cobrada ou creditada na hora.</li>
   </ul>
@@ -70,8 +74,8 @@ a{color:var(--pink)}
   </ul>
   <h2>Para que usamos</h2>
   <ul>
-   <li>Criar e proteger a sua conta. O CPF garante uma conta por pessoa e evita fraudes.</li>
-   <li>Prestar o serviço: monitorar as concorrentes, gerar análises e enviar alertas por e-mail ou WhatsApp, se você ativar.</li>
+   <li>Criar e proteger a sua conta. O CPF garante uma conta por pessoa e evita fraudes. Para controlar o teste grátis, guardamos só um código gerado a partir do CPF, não o número.</li>
+   <li>Prestar o serviço: monitorar as concorrentes, gerar análises e enviar alertas e o resumo do dia por e-mail ou WhatsApp, no canal que você escolher. Dá para desligar o resumo em Minha conta.</li>
    <li>Cobrar os planos pagos e emitir comprovantes.</li>
    <li>Enviar dicas e novidades, só se você marcar essa opção. Dá para desmarcar quando quiser.</li>
   </ul>
