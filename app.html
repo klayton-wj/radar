@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Radar de Concorrência</title>
+<title>Radar Agency</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Entre na sua conta do Radar Agency.">
 <meta name="description" content="Acompanhe o Instagram e o site das suas concorrentes e receba, todo dia, o que mudou e o que fazer.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
@@ -87,6 +89,10 @@ button{cursor:pointer}
 .formside{padding:32px max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:center}
 .formbox{width:100%;max-width:520px;display:flex;flex-direction:column;gap:16px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px;text-decoration:none}
+.logo .ag{font-weight:500;font-size:.64em;opacity:.6;margin-left:.3em;letter-spacing:0}
+@media(max-width:440px){header.top .logo .ag{display:none}}
+.logo .ag{font-weight:500;font-size:.64em;opacity:.6;margin-left:.3em;letter-spacing:0}
+@media(max-width:440px){header.top .logo .ag{display:none}}
 .logo i{width:32px;height:32px;border-radius:10px;background:var(--ig);position:relative;overflow:hidden}
 .logo i::before{content:"";position:absolute;inset:7px;border:2.5px solid #fff;border-radius:50%}
 .logo i::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:2.5px;background:#fff;transform-origin:0 50%;animation:spin 3s linear infinite;border-radius:2px}
@@ -427,13 +433,13 @@ img,svg{max-width:100%}
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="demo.js?v=28"></script>
-<script src="app.js?v=28"></script>
-<script src="app2.js?v=28"></script>
-<script src="app3.js?v=28"></script>
-<script src="app4.js?v=28"></script>
-<script src="app5.js?v=28"></script>
-<script src="app6.js?v=28"></script>
+<script src="demo.js?v=29"></script>
+<script src="app.js?v=29"></script>
+<script src="app2.js?v=29"></script>
+<script src="app3.js?v=29"></script>
+<script src="app4.js?v=29"></script>
+<script src="app5.js?v=29"></script>
+<script src="app6.js?v=29"></script>
 <script>setTimeout(function(){if(!window.RADAR_OK){var r=document.getElementById('root')||document.body;r.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center;font-family:system-ui"><div><h2>Os arquivos do Radar (app.js a app6.js) não carregaram completos</h2><p style="color:#666">Envie de novo app.js, app2.js, app3.js, app4.js, app5.js e app6.js para o GitHub e confira os tamanhos.</p><button onclick="location.reload()" style="margin-top:12px;padding:12px 18px;border:0;border-radius:12px;background:#17151F;color:#fff;font-weight:800">Recarregar</button></div></div>'}},4000)</script>
 
 </body></html>

@@ -1,0 +1,15 @@
+# Radar Agency
+
+> Radar Agency é uma ferramenta brasileira, com inteligência artificial, que monitora as concorrentes de lojas e pequenas empresas no Instagram, no site e nas avaliações do Google, e diz todo dia o que mudou e o que postar.
+
+- Para quem é: lojas e pequenas empresas no Brasil (moda, beleza, restaurantes, pet shops, serviços e outros), e social medias que cuidam de várias lojas.
+- O que faz: resumo do dia das concorrentes, alertas de promoções e mudanças de preço, comparação de engajamento, índice do nicho, posts e roteiros de Reels criados pela IA no tom da marca.
+- Dados usados: somente informações públicas. Não pede senha do Instagram e não publica nada sozinho.
+- Planos: Grátis (1 concorrente), Loja e Pro, com 7 dias do Pro grátis, sem cartão.
+- Criador: Klayton Magalhães, São Paulo.
+- Instagram: https://www.instagram.com/radar.agency/
+
+## Páginas
+- [Página inicial](https://radar-ai.klayton-magalhaes-7.workers.dev/): o que o Radar Agency faz, telas, planos e dúvidas
+- [Guias](https://radar-ai.klayton-magalhaes-7.workers.dev/guias/): conteúdo gratuito sobre concorrência e Instagram
+- [Termos e privacidade](https://radar-ai.klayton-magalhaes-7.workers.dev/termos.html)
