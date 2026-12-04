@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar · Lista de espera</title>
+<meta name="description" content="Entre na lista de espera do Radar: veja o que seus concorrentes postam, cobram e prometem, e saiba o que fazer hoje.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:hidden}
+body{font-family:Inter,system-ui,sans-serif;background:#17151F;color:#fff;min-height:100vh}
+.topo{padding:28px 22px 0;max-width:520px;margin:0 auto;position:relative}
+.marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.marca svg{width:36px;height:36px}
+h1{font-size:clamp(34px,9vw,46px);line-height:1.04;letter-spacing:-.03em;font-weight:800;margin-top:34px}
+.sub{color:rgba(255,255,255,.75);font-size:17px;line-height:1.5;margin-top:16px}
+.lista{margin-top:22px;display:grid;gap:10px;font-size:16px;color:rgba(255,255,255,.88)}
+.lista div{display:flex;gap:10px;align-items:flex-start}
+.lista b{display:inline-flex;width:22px;height:22px;flex:none;border-radius:50%;background:linear-gradient(120deg,#E0457F,#9B3FD0);align-items:center;justify-content:center;font-size:12px}
+.radar{position:absolute;right:-120px;top:-60px;width:320px;opacity:.35;pointer-events:none}
+form,.ok{background:#F7F5FA;color:#17151F;border-radius:28px 28px 0 0;margin:34px auto 0;max-width:520px;padding:28px 22px 40px}
+label{display:block;font-weight:600;font-size:15px;margin-top:18px}
+label small{font-weight:400;color:#6B6878}
+input,select{width:100%;margin-top:7px;padding:15px 14px;border-radius:14px;border:1.5px solid #DCD7E6;background:#fff;font:inherit;font-size:16px;color:#17151F}
+input:focus,select:focus{outline:3px solid rgba(155,63,208,.35);border-color:#9B3FD0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.chips label{margin:0;font-weight:500;font-size:14px;border:1.5px solid #DCD7E6;background:#fff;border-radius:999px;padding:9px 14px;cursor:pointer}
+.chips input{display:none}
+.chips label:has(input:checked){border-color:#9B3FD0;background:#F1E8FA;color:#5B1F8A}
+button{width:100%;margin-top:26px;padding:18px;border:0;border-radius:999px;background:#17151F;color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+button:focus-visible{outline:3px solid #E0457F;outline-offset:3px}
+button[disabled]{opacity:.6}
+.erro{color:#B21F5C;font-size:14px;margin-top:12px;min-height:18px}
+.priv{font-size:13px;color:#6B6878;margin-top:14px;line-height:1.5}
+.ok{display:none;text-align:center}
+.ok h2{font-size:28px;letter-spacing:-.02em;margin-top:8px}
+.ok p{color:#4A4757;margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="topo">
+  <svg class="radar" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="none" stroke="#fff" stroke-width="1"/><circle cx="50" cy="50" r="32" fill="none" stroke="#fff" stroke-width="1"/><circle cx="50" cy="50" r="16" fill="none" stroke="#fff" stroke-width="1"/></svg>
+  <div class="marca"><svg viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E0457F"/><stop offset="1" stop-color="#9B3FD0"/></linearGradient></defs><circle cx="50" cy="50" r="30" fill="none" stroke="white" stroke-width="5.2"/><circle cx="50" cy="50" r="17.5" fill="none" stroke="white" stroke-width="3.6" opacity=".5"/><path d="M50 50 L50 20 A30 30 0 0 1 76 35 Z" fill="url(#g)"/><circle cx="63" cy="62.5" r="5" fill="url(#g)"/><circle cx="50" cy="50" r="3.6" fill="white"/></svg>radar.agency</div>
+  <h1>Saiba o que seus concorrentes estão fazendo. Todo dia.</h1>
+  <p class="sub">O Radar acompanha o Instagram, o site e o Google dos seus concorrentes e te diz o que postar hoje. Está em teste fechado.</p>
+  <div class="lista">
+    <div><b>✓</b>Você entra antes de todo mundo</div>
+    <div><b>✓</b>Testa o Radar de graça</div>
+    <div><b>✓</b>Ajuda a decidir os próximos recursos</div>
+  </div>
+</div>
+
+<form id="f" novalidate>
+  <label>Seu nome<input name="nome" required maxlength="80" autocomplete="name"></label>
+  <label>WhatsApp <small>(é por onde avisamos)</small><input name="whatsapp" required inputmode="tel" maxlength="20" placeholder="(11) 90000-0000" autocomplete="tel"></label>
+  <label>E-mail <small>(opcional)</small><input name="email" type="email" maxlength="120" autocomplete="email"></label>
+  <label>Instagram da sua empresa <small>(opcional)</small><input name="instagram" maxlength="60" placeholder="@suaempresa"></label>
+  <label>Seu ramo
+    <select name="ramo" required>
+      <option value="">Escolha</option>
+      <option>Loja de roupas e acessórios</option><option>Beleza e estética</option><option>Restaurante, café ou delivery</option>
+      <option>Saúde e clínica</option><option>Academia e bem-estar</option><option>Loja virtual</option>
+      <option>Prestador de serviço</option><option>Agência ou social media</option><option>Outro</option>
+    </select></label>
+  <label>Cidade <small>(opcional)</small><input name="cidade" maxlength="80" autocomplete="address-level2"></label>
+  <label>O que você mais quer acompanhar?</label>
+  <div class="chips">
+    <label><input type="checkbox" name="int" value="posts">Posts que bombam</label>
+    <label><input type="checkbox" name="int" value="precos">Preços</label>
+    <label><input type="checkbox" name="int" value="promocoes">Promoções</label>
+    <label><input type="checkbox" name="int" value="google">Avaliações no Google</label>
+    <label><input type="checkbox" name="int" value="ideias">Ideias de post</label>
+  </div>
+  <button id="btn">Entrar na lista de espera</button>
+  <p class="erro" id="erro" role="alert"></p>
+  <p class="priv">Usamos seus dados só para avisar sobre o Radar. Nada de spam e você pode pedir para sair quando quiser.</p>
+</form>
+
+<div class="ok" id="ok" role="status">
+  <div style="font-size:44px">🎯</div>
+  <h2>Você está na lista!</h2>
+  <p>Vamos te chamar no WhatsApp quando abrir a sua vaga. Enquanto isso, acompanhe o @radar.agency.</p>
+</div>
+
+<script src="config.js"></script>
+<script>
+const f = document.getElementById('f'), erro = document.getElementById('erro'), btn = document.getElementById('btn');
+const origem = (new URLSearchParams(location.search).get('o') || 'instagram').slice(0, 40);
+f.addEventListener('submit', async (e) => {
+  e.preventDefault(); erro.textContent = '';
+  const d = new FormData(f);
+  const nome = (d.get('nome') || '').trim(), zap = (d.get('whatsapp') || '').replace(/\D/g, '');
+  if (nome.length < 2) { erro.textContent = 'Escreva seu nome.'; return; }
+  if (zap.length < 10 || zap.length > 13) { erro.textContent = 'Confira o WhatsApp com DDD, por exemplo (11) 90000-0000.'; return; }
+  if (!d.get('ramo')) { erro.textContent = 'Escolha o seu ramo.'; return; }
+  const email = (d.get('email') || '').trim();
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { erro.textContent = 'Confira o e-mail ou deixe em branco.'; return; }
+  btn.disabled = true; btn.textContent = 'Enviando...';
+  const corpo = {
+    nome, whatsapp: zap, email: email || null,
+    instagram: ((d.get('instagram') || '').trim().replace(/^@/, '') || null),
+    ramo: d.get('ramo'), cidade: (d.get('cidade') || '').trim() || null,
+    interesses: d.getAll('int'), origem
+  };
+  try {
+    const C = window.RADAR_CONFIG;
+    const r = await fetch(C.supabaseUrl + '/rest/v1/lista_espera', {
+      method: 'POST',
+      headers: { apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + C.supabaseAnonKey, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify(corpo)
+    });
+    if (r.ok || r.status === 409) { f.style.display = 'none'; document.getElementById('ok').style.display = 'block';
+      if (r.status === 409) document.querySelector('#ok h2').textContent = 'Você já estava na lista!'; return; }
+    throw new Error(r.status);
+  } catch (x) {
+    erro.textContent = 'Não foi possível enviar agora. Confira sua internet e tente de novo.';
+    btn.disabled = false; btn.textContent = 'Entrar na lista de espera';
+  }
+});
+</script>
+</body>
+</html>
